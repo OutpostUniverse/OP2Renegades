@@ -14,7 +14,8 @@ the same game.
 ## What's here
 
 Release 1.2.25, file for file as its zip installs it (the zip's SHA-256 and every file's are in
-[docs/FILES-1.2.25.md](docs/FILES-1.2.25.md); what changed in each release is in [CHANGELOG.md](CHANGELOG.md), and the
+[docs/FILES-1.2.25.md](docs/FILES-1.2.25.md); what changed in each release is in [CHANGELOG.md](CHANGELOG.md), how closely the missions play the originals in
+[docs/MEASURED-1.2.25.md](docs/MEASURED-1.2.25.md), and the
 earlier releases' files and hashes in [docs/FILES-1.2.19.md](docs/FILES-1.2.19.md), [docs/FILES-1.2.15.md](docs/FILES-1.2.15.md), [docs/FILES-1.2.11.md](docs/FILES-1.2.11.md), [docs/FILES-1.2.10.md](docs/FILES-1.2.10.md),
 [docs/FILES-1.2.8.md](docs/FILES-1.2.8.md) and [docs/FILES-1.2.0.md](docs/FILES-1.2.0.md)). Every release's zip is in
 [files/](files):
