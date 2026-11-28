@@ -4,23 +4,38 @@ What's planned for Renegades, and where help is welcome. Ideas, opinions and off
 [Renegades forum board](https://forum.outpost2.net/index.php/board,33.0.html); pull requests are too.
 
 The remakes first match their originals as closely as the game can measure, so they can be compared side by side.
-Changes from the originals (fixes of their faults, balance) are held back here until then, and each one goes in as a
-listed change in the mission's script. Several are open questions for players: say what you think on the board.
+That is largely done: measured in the game, Relocation, Consequences and Raid play as the originals to their end, and
+Onslaught until the remake loses ([docs/MEASURED-1.2.25.md](docs/MEASURED-1.2.25.md)). Changes from the originals
+(fixes of their faults, balance) are held back here, and each one goes in as a listed change in the mission's source
+(C++ and Lua). Several are open questions for players: say what you think on the board.
 
 ## Play testing
 
 - **Play each mission to a win**, carried on into the next: Relocation, Onslaught, Consequences and Raid. Reports,
   saved games and screenshots on the board help most. Every game starts from the same random start for now (seed 1),
   so a problem you report can be played again exactly; the first message-log line names the version you play.
-- **Saving and loading.** Since 1.2.15 a saved mission carries on where it was. Check that a saved game of each
-  mission loads and plays on to its end, saved at different points of the mission, from the loader's Load Game and
-  from the game's own Load window. A save whose mission has changed since says "GAME LOAD MISSION FAIL" (1.2.19);
-  start that mission again.
+- **Saving and loading.** A saved mission carries on where it was, in both kinds of mission; nobody has saved and
+  loaded a C++ mission yet. Check that a saved game of each mission loads and plays on to its end, saved at different
+  points of the mission, from the loader's Load Game and from the game's own Load window. A Lua mission's save whose
+  script has changed since says "GAME LOAD MISSION FAIL": start that mission again.
+- **C++ or Lua.** The loader starts the C++ missions; the Lua ones are in its Preferences ("Missions"). Play with each,
+  and switch between them in the middle of a campaign: both should play the same game and carry the same `.carry`
+  file on.
 - **The loader's Preferences**, and the loader on a Windows set to another language.
 
 ## The missions
 
+### Relocation (q01)
+
+- **Eden's repair ConVec.** When Eden's Tokamak is badly damaged, the original sends a ConVec that drives north and
+  stands idle: it never repairs the Tokamak, so it never leaves. The remakes do the same. Make it repair and leave, or
+  keep the original?
+
 ### Onslaught (q02)
+
+- **Why the remake loses where the original plays on.** Unplayed, Onslaught plays as the original until the remake
+  loses to its own failure condition (ticks 110,036 / 29,952 / 31,652 on Easy / Normal / Hard), where the original
+  goes on. It's the one place left where the remakes part from an original; find the cause.
 
 - **The scorched-earth team.** Once your evacuation convoy is ready, Plymouth sends six more RPG Lynx to burn the base
   you're leaving every 2,000 ticks the convoy waits, with no limit. Cap it at one team at a time, send it once, or
