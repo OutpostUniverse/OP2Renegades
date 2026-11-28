@@ -1,0 +1,8 @@
+# q01 won by script at tick 1,007 on Normal: food and ore over the goals, the four kits in ConVecs 5, 6 and the
+# Structure Factory's (2) bays 1-2. Unit ids are q01's own (telemetry ids).
+1000 player 0 food 3000
+1000 player 0 common 6000
+1000 kit 5 TOKAMAK
+1000 kit 6 COMMAND
+1000 bay 2 0 FACT_STRUCTURE
+1000 bay 2 1 SMELTER

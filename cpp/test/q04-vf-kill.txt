@@ -1,0 +1,4 @@
+# q04: player 2's first Vehicle Factory (unit 17, at 64,46) set to 1 hp and hit by a large meteor at tick 10,000, so
+# the mission's vf_lost runs when it falls (10,066): the unit parts' wreck, the wrecked Panther, and the loss.
+10000 poke 17 0x1e 2 2999
+10000 meteor 64 46 2 now

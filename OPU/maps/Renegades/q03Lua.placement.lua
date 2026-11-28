@@ -1,11 +1,11 @@
--- q03Lua.placement.lua  -  Outpost : Renegades - Consequences (Lua)
+-- q03Lua.placement.lua  -  Outpost : Renegades - Consequences (Lua Remake)
 -- Converted from q03.dll: what its setup makes at every difficulty. What changes with the
 -- difficulty (more units on Easy, colonists, stores, research) and the beacons it rolls are in q03Lua.lua.
 -- Coordinates are the in-game status-bar ones (map file tile + 1).
 -- Its beacons and Eden's start are made in q03Lua.lua's on_init, after the beacons that change with the difficulty,
 -- in the order the original makes them.
 return {
-  name = "Outpost : Renegades - Consequences (Lua)", map = "Q03.map", tech = "Q03.tek",
+  name = "Outpost : Renegades - Consequences (Lua Remake)", map = "Q03.map", tech = "Q03.tek",
   type = "3", max_tech = 5, players_count = 3,
 
   players = {

@@ -1,4 +1,4 @@
--- q04Lua.lua  -  Outpost : Renegades - Raid (Lua)
+-- q04Lua.lua  -  Outpost : Renegades - Raid (Lua Remake)
 -- Converted from q04.dll. With q04Lua.placement.lua (what every difficulty makes alike),
 -- this makes the colony's start: what changes with the difficulty, and the beacons the setup rolls.
 -- The objectives, the computer players' AI and the mission's events (below the converted part) are written by hand.
@@ -413,7 +413,21 @@ local PLY_START = {
 -- ---------------------------------------------------------------------------------------------------------------
 
 local function P(x, y) return { x - 31, y + 1 } end
-local function RECT(x1, y1, x2, y2) return { math.max(x1 - 31, 1), y1 + 1, x2 - 31, y2 + 1 } end
+-- RECT gives the DLL's numbers raw ({ x1, y1, x2, y2, raw = true }, OP2Lua 0.8.17), as q04.dll passes them to
+-- MAP_RECT: not converted, clamped or wrapped. A Scout's leg at the north edge (0x56, 0) gives its escort the rows
+-- -2..2; converted, row -2 wrapped to the bottom and the rect became rows 2-126, so the escort's Lynx counted as inside
+-- it and kept attacking where the original's were sent back (Normal, tick 8,835). On an older core, converted as
+-- before.
+local raw_rects
+local function RECT(x1, y1, x2, y2)
+  if raw_rects == nil then
+    local a, b, c = tostring(game.version and game.version() or ""):match("^(%d+)%.(%d+)%.(%d+)")
+    a, b, c = tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
+    raw_rects = a > 0 or b > 8 or (b == 8 and c >= 17)
+  end
+  if raw_rects then return { x1, y1, x2, y2, raw = true } end
+  return { math.max(x1 - 31, 1), y1 + 1, x2 - 31, y2 + 1 }
+end
 local function IX(unit) return unit.x + 31 end
 
 -- Renegades' own voice lines: its extra.vol replaced the game's sounds 178-184 (savnt228-234). The remakes ship them as
@@ -450,9 +464,10 @@ local keep = {}
 local ev = {}
 local repairers = {}
 
-local function make(type, player, at, direction, weapon)
+-- lights: false for a unit the DLL leaves unlit (the game's CreateUnit makes a vehicle unlit; OP2Lua lights it).
+local function make(type, player, at, direction, weapon, lights)
   return game.create_unit{ type = type, player = player, at = at, direction = DIRS[direction or 0],
-                           weapon = weapon, exact = true }[1]
+                           weapon = weapon, lights = lights, exact = true }[1]
 end
 
 -- The game reuses a dead unit's id, so a kept handle can come to hold another unit: `type` checks it's still the
@@ -460,7 +475,8 @@ end
 local function alive(u, type) return u ~= nil and u.alive and (type == nil or u.type == type) end
 
 -- ---------------------------------------------------------------------------------------------------------------
--- The DLL's events, as q03's (mission-framework.md): newest first each cycle, a new one waits a cycle.
+-- The DLL's events, as q03's (mission-framework.md): newest first each cycle; an event made during a
+-- pass is first run two passes later, one made in the setup on the second pass.
 -- ---------------------------------------------------------------------------------------------------------------
 
 local events = {}
@@ -480,10 +496,10 @@ local function run_events()
   for i = #events, 1, -1 do
     local e = events[i]
     if e.active and not e.skip and not e.dead then e:run() end
+    e.skip = false   -- cleared only on the events this pass visits (0x11004960)
   end
   local kept = {}
   for _, e in ipairs(events) do
-    e.skip = false
     if not e.dead then kept[#kept + 1] = e end
   end
   events = kept
@@ -542,10 +558,19 @@ local function count_event(player, type, with, n, compare, fn)                  
   return condition_event(true, function() return COMPARE[compare](count(player, type, with), n) end, fn)
 end
 
--- The player's unit on a tile (0x11005C30, repeating here).
+-- The player's unit on a tile (0x11005C30, repeating here). The DLL's check (0x11005B40) is the first of the player's
+-- units the game's LocationEnumerator gives on the tile (game.units_at, OP2Lua 0.8.16): it doesn't give a moving
+-- unit on a tile as soon as the unit's position is there (Easy: Scout A's leg at tick 5,399 fired in the remake and
+-- not in the original). On an older core, a unit whose position is the tile.
 local function tile_event(player, x, y, fn)
   local at = P(x, y)
   return condition_event(false, function()
+    if game.units_at then
+      for _, v in ipairs(game.units_at(at)) do
+        if v.owner == player - 1 then return v end
+      end
+      return nil
+    end
     for _, v in ipairs(game.units_in_rect({ at[1], at[2], at[1], at[2] })) do
       if v.owner == player - 1 and v.x == at[1] and v.y == at[2] then return v end
     end
@@ -559,7 +584,7 @@ local function loss_event(group, mode, fn)                                      
 end
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Groups: each unit kept in one group (q03's lesson, findings/CRASH-LEADS.md 11)
+-- Groups: as the DLL keeps them
 -- ---------------------------------------------------------------------------------------------------------------
 
 local holder = {}
@@ -571,10 +596,11 @@ local function is_member(group, u)
   return false
 end
 
+-- take(group, u): q04.dll takes every unit with the game's TakeUnit alone and never removes one (10 TakeUnit
+-- calls, no RemoveUnit), so a unit can stay on its old group's list, which still counts and orders it, as in q03
+-- (findings/decompile/q03.md, "How the DLL works its groups"). The holder is kept as a record only.
 local function take(group, u)
   if not (u and group and group.valid) then return end
-  local h = holder[u.id]
-  if h and h ~= group and h.valid and is_member(h, u) then h:remove_unit(u) end
   group:take_unit(u)
   holder[u.id] = group
 end
@@ -694,7 +720,14 @@ end
 
 local function make_parts()
   if state.parts_made then return end
-  game.create_wreckage(keep.parts_at, 0, true)
+  -- The wreck with tech 0, as the DLL makes it (CreateWreck, 0x11003EA9): OP2Lua 0.8.20's create_wreckage_raw.
+  -- create_wreckage makes none outside tech 8000-12095, so on an older core there are no parts to pick up, as in
+  -- the remake before 1.2.24.
+  if game.create_wreckage_raw then
+    game.create_wreckage_raw(keep.parts_at, 0, true)
+  else
+    game.create_wreckage(keep.parts_at, 0, true)
+  end
   game.set_tile(keep.parts_at, 0x66F)
   game.set_cell_type(keep.parts_at, 4)
   mission.victory(entry_escape{ type = "CargoTruck", count = 1, cargo = 9, amount = 1 }, "Bring unit parts to entry point")
@@ -721,6 +754,15 @@ local function make_panther(x, y)
   state.panther_made = true
 end
 
+-- kept_slot(key): the game's Unit::IsLive on keep[key], as the DLL calls it on its kept buildings: it sets a dead
+-- unit's Unit to id 0 (0x475E0D), so the slot is cleared once it's checked dead, and no type is checked.
+local function kept_slot(key)
+  local u = keep[key]
+  if u and u.alive then return true end
+  keep[key] = nil
+  return false
+end
+
 -- Player 2's losses (0x110040A2-0x11004234).
 local function vf_lost()
   if not state.got.panther then lose() end
@@ -730,11 +772,11 @@ local function vf_lost()
 end
 
 garage_lost = function()                                                        -- 0x1100415C
-  if not alive(keep.garage1, "Garage") then
+  if not kept_slot("garage1") then                                              -- 0x11004168
     if keep.parts_place == 1 then make_parts() end
     if keep.panther_place == 1 then make_panther(0x42, 0x24) end
   end
-  if not alive(keep.garage2, "Garage") then
+  if not kept_slot("garage2") then                                              -- 0x11004195
     if keep.parts_place == 2 then make_parts() end
     if keep.panther_place == 2 then make_panther(0x42, 0x27) end
   end
@@ -940,22 +982,39 @@ end
 
 local leg
 
--- A scout's next leg (0x11002244 for A, 0x1100235B for B).
+-- kept_live(k): the game's Unit::IsLive on Scout k's slot, as the DLL calls it. The game's Unit::IsLive (0x475DD0) sets the Unit it's called on to id 0 when the unit is dead
+-- (0x475E0D), so a DLL's kept Unit clears itself the first time it's checked after the unit dies. Normal: Scout
+-- A (86) died at 11,656, its leg-tile callback checked it at 12,867 (0x11002134) and cleared the slot, and at
+-- 16,015 the escort made a new Scout A; kept, the id had gone to a player-1 Cargo Truck and counted as the Scout.
+local function kept_live(k)
+  local u = keep.scouts[k]
+  if u and u.alive then return true end
+  keep.scouts[k] = nil
+  return false
+end
+
+-- A scout's next leg (0x11002244 for A, 0x1100235B for B). No type check on the Scout here or in the escort: the DLL keeps each Scout as a Unit and asks only IsLive (0x11002261, 0x11002134, 0x1100259C), so a Scout's
+-- id reused by another unit still counts as the Scout (Easy: Scout A's id 80 came to a Lynx, and the DLL made no
+-- new Scout A at tick 8,407 where a type check did).
 leg = function(k)
-  local scout, grp = keep.scouts[k], k == 1 and g.escort_a or g.escort_b
+  local grp = k == 1 and g.escort_a or g.escort_b
   cancel(ev.leg[k])
   ev.leg[k] = nil
-  if not alive(scout, "Scout") then return end
+  if not kept_live(k) then return end                                           -- 0x11002261
+  local scout = keep.scouts[k]
   state.wp[k] = state.wp[k] + 2
   if state.wp[k] < 10 then
     local w = WAYPOINTS[state.wp[k]]
     scout:move(P(w[1], w[2]))
     grp:set_rect(RECT(w[1] - 2, w[2] - 2, w[1] + 2, w[2] + 2))
-    -- 0x11002126, 0x110021B5: an Eden unit on the waypoint; when it's the Scout, the next leg in 50.
+    -- 0x11002126, 0x110021B5: an Eden unit on the waypoint; when the Scout (its slot as it is then) is there, the
+    -- next leg in 50.
     ev.leg[k] = tile_event(EDEN, w[1], w[2], function()
-      if not alive(scout, "Scout") then
+      local live = kept_live(k)                                                 -- 0x11002134, 0x110021C3
+      local sc = keep.scouts[k]
+      if not live then
         cancel(ev.leg[k])
-      elseif IX(scout) == w[1] and IY(scout) == w[2] then
+      elseif IX(sc) == w[1] and IY(sc) == w[2] then
         cancel(ev.leg[k])
         ev.leg[k] = once(50, 50, function() leg(k) end)
       end
@@ -978,8 +1037,9 @@ local function escort(k)
       take(grp, make("Lynx", EDEN, P(x, 1), 2, "Laser"))
     end
   end
-  if not alive(keep.scouts[k], "Scout") then
-    keep.scouts[k] = make("Scout", EDEN, P(k == 1 and 0x60 or 0x50, 1), 2)
+  if not kept_live(k) then                                                      -- 0x1100259C
+    -- Lights off, as the DLL leaves it (0x110025BA); lit, the Scouts drove other paths from tick 4,904 (Easy).
+    keep.scouts[k] = make("Scout", EDEN, P(k == 1 and 0x60 or 0x50, 1), 2, nil, false)
     grp:do_guard_unit()
     grp:set_target_unit(keep.scouts[k])
     grp:set_follow_mode(1)
@@ -1044,21 +1104,52 @@ end
 -- The repair AI (0x110054E9), as q02's and q03's
 -- ---------------------------------------------------------------------------------------------------------------
 
+-- A ConVec on a Structure Factory's dock (0x11006D07 in q02.dll): the first unit the game's LocationEnumerator gives
+-- on the tile one up and 1 left (Eden) or 2 right (Plymouth) of the ConVec is a Structure Factory. The enumerator
+-- finds a structure on any tile of its footprint (game.units_at, OP2Lua 0.8.16): q02's south factory at (138,48)
+-- covers (139,48), so a ConVec at (140,49) is on its dock. An older core has only the unit's own tile to go by.
 local function on_factory_dock(v)
   local x = v.x + (players[v.owner + 1].is_eden and -1 or 2)
+  if game.units_at then
+    local first = game.units_at({ x, v.y - 1 })[1]
+    return first ~= nil and first.type == "StructureFactory"
+  end
   for _, s in ipairs(game.units_in_rect({ x, v.y - 1, x, v.y - 1 })) do
     if s.x == x and s.y == v.y - 1 then return s.type == "StructureFactory" end
   end
   return false
 end
 
+local function empty_convec(v)
+  return v.kit == "None" or v.kit == "" or v.kit == nil
+end
+
+-- The closest repairer for structure b (0x11006D88 in q02.dll): the game's ClosestEnumerator from b's tile, nearest
+-- first by its own measure, up to the first unit whose distance (about squared pixels) has a bit of 0xFFF80000 set,
+-- about 22 tiles. The first unit of player p, live and not busy, that is an empty ConVec not on a Structure Factory's
+-- dock, or a Repair Vehicle, is the one. game.units_closest gives the distances from OP2Lua 0.8.16; on an older core
+-- it is the nearest by squared tile distance under 64, as up to Renegades 1.2.21.
 local function closest_repairer(b, p)
+  local units, dists = game.units_closest({ b.x, b.y })
+  if dists then
+    for i, v in ipairs(units) do
+      if dists[i] >= 0x80000 then return nil end
+      if v.owner == p - 1 and v.alive and not v.busy then
+        if v.type == "ConVec" then
+          if not on_factory_dock(v) and empty_convec(v) then return v end
+        elseif v.type == "RepairVehicle" then
+          return v
+        end
+      end
+    end
+    return nil
+  end
   local best, best_d
   for _, v in ipairs(players[p]:units()) do
     if v.is_vehicle and v.alive and not v.busy then
       local ok
       if v.type == "ConVec" then
-        ok = not on_factory_dock(v) and (v.kit == "None" or v.kit == "" or v.kit == nil)
+        ok = not on_factory_dock(v) and empty_convec(v)
       else
         ok = v.type == "RepairVehicle"
       end
@@ -1157,7 +1248,7 @@ local function objectives()
   count_event(PLY, "RareOreSmelter", nil, 1, 3, function() if not state.got.rare then lose() end end)
   count_event(PLY, "RobotCommand", nil, 1, 3,
               function() if not state.got.codes and keep.codes_place == 0 then lose() end end)
-  local function cc_lost() if not state.got.codes and not alive(keep.codes, keep.codes_type) then lose() end end
+  local function cc_lost() if not state.got.codes and not kept_slot("codes") then lose() end end   -- 0x110041F4
   count_event(PLY, "CommandCenter", nil, 2, 3, cc_lost)
   count_event(PLY, "CommandCenter", nil, 1, 3, cc_lost)
   -- The scientists' two checks, swapped as in the DLL (0x11004204, 0x1100421C).
@@ -1165,7 +1256,7 @@ local function objectives()
               function() if not state.got.scientists and keep.sci == 0 then lose() end end)
   count_event(PLY, "University", nil, 1, 3,
               function() if not state.got.scientists and keep.sci == 1 then lose() end end)
-  local function adv_lost() if not state.got.rpg and not alive(keep.rpg_lab, "AdvancedLab") then lose() end end
+  local function adv_lost() if not state.got.rpg and not kept_slot("rpg_lab") then lose() end end  -- 0x11004242
   count_event(PLY, "AdvancedLab", nil, 2, 3, adv_lost)
   count_event(PLY, "AdvancedLab", nil, 1, 3, adv_lost)
   count_event(PLY, "VehicleFactory", nil, 1, 3, vf_lost)
@@ -1300,12 +1391,56 @@ function on_load_save()
   game.message("GAME LOAD SUCCESSFUL", false)
 end
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- The carry-over's colony, morale and research, the same in q02-q04 (master copy: tools/carry/restore.lua; paste
+-- it in whole, OP2Lua has no require). A campaign mission gets these from the game itself before its setup runs
+-- (LoadCampaignState, 0x4899C0: the colony values, the whole morale record and the research); the remake gives
+-- them back from q0N.carry at the same point, before its own setup changes what the original's InitProc changes,
+-- so q0N.carry alone carries the campaign on. A topic this mission's tech tree hasn't is left out.
+-- ---------------------------------------------------------------------------------------------------------------
+
+local function restore_colony(carried)
+  if not carried then return end
+  local p = players[1]
+  local c = carried.colony or {}
+  for _, k in ipairs({ "food", "ore", "rare_ore", "workers", "scientists", "kids" }) do
+    if math.type(c[k]) == "integer" then p[k] = c[k] end
+  end
+  -- The morale record: each field the file names, the others keep their values. A field the record hasn't, or a
+  -- value that isn't a whole number, is logged and skipped (as in the C++ remakes): set_morale_state raises an error
+  -- on one, which would stop on_init here and leave the mission without its setup.
+  if type(carried.morale) == "table" then
+    local names, good = p:morale_state(), {}
+    for k, v in pairs(carried.morale) do
+      if type(k) ~= "string" or names[k] == nil then
+        print(("set_morale_state: no morale field '%s'"):format(tostring(k)))
+      elseif math.type(v) ~= "integer" then
+        print(("set_morale_state: '%s' isn't a whole number"):format(k))
+      else
+        good[k] = v
+      end
+    end
+    p:set_morale_state(good)
+  end
+  local given = 0
+  for _, id in ipairs(type(carried.techs) == "table" and carried.techs or {}) do
+    if game.tech(id) and not p:has_tech(id) then
+      p:mark_research(id)
+      given = given + 1
+    end
+  end
+  print(("Carry-over given back: food %s, workers %s, morale %s (level %s), %d of %d topics"):format(
+    tostring(c.food), tostring(c.workers), carried.morale and tostring(carried.morale.morale) or "not carried",
+    carried.morale and tostring(carried.morale.level) or "-", given, type(carried.techs) == "table" and #carried.techs or 0))
+end
+
 function on_init()
   local difficulty = DIFFICULTIES[players[1].difficulty] and players[1].difficulty or "Normal"
   local d = DIFFICULTIES[difficulty]
   print("Difficulty: " .. difficulty)
   -- Player 1's start: the layout's units, then the Lynx (from q03.carry, else the stand-in's).
   local carried = load_carry_over("q03")
+  restore_colony(carried)
   local lynx = d.players[1].units
   if carried then
     lynx = {}
@@ -1337,6 +1472,10 @@ function on_init()
 end
 
 -- Where this differs from q04.dll, on purpose or for want of an exact match (../../findings/decompile/q04.md):
+-- - Measured against the DLL in the game (OPU 1.3.6, nobody playing, both as campaign mission 4 from the same q03
+--   carry-over, ../../findings/HARNESS-RUNS.md): identical to 200,000 ticks on Easy and Normal, and on Hard with
+--   twelve Microwave Lynx added to that carry-over, without which the original can't start
+--   (../../c/test/HARNESS-RUN-136-2026-11-26.md, "Ninth rerun").
 -- - Renegades' voice lines (its extra.vol's savnt228-234, sounds 178-184) play from ren228.wav-ren234.wav beside
 --   the mission through OP2Lua's game.play_wav, not through the game's sound table: OPU 1.4.1 can't load the
 --   mod's extra.vol. On a core without game.play_wav the stock sounds play.
@@ -1346,9 +1485,11 @@ end
 --   gate the hard-only parts the remake leaves out (below). An overflow onto the patrol route's end mark (-1, -1)
 --   makes no Lynx there.
 -- - Hard starts with eight Microwave Lynx on the eight slots: from that carry-over the original can't start at all
---   (no Lynx, findings/CRASH-LEADS.md 10).
+--   (no Lynx, findings/CRASH-LEADS.md 10); it makes the same eight from a q03 carry-over with twelve Microwave Lynx.
 -- - The three difficulty flags are clear, as in a fresh game of the original (they're only set by its "You're
 --   cheating!" branch), so the hard-only parts (second Vehicle Factory, fourth hiding place) are left out.
+-- - The unit parts need OP2Lua 0.8.20 (game.create_wreckage_raw, the wreck with tech 0); on an older core there's no
+--   wreck to pick up, as before 1.2.24.
 -- - Needs OP2Lua 0.7.10 or later: unit.lights, unit:set_emp and unit:set_offensive (op2extra's GetLights,
 --   SetEMPticks and SetOffensive). The Panther's EMP lasts 65,535 ticks, the longest the game's timer holds.
 -- - "Panther taken" (0x11003D79) makes an empty unit slot non-offensive; that does nothing, so it's left out.

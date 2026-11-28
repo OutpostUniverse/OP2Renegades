@@ -1,5 +1,84 @@
 # Changelog
 
+## 1.2.25 (2026-11-28)
+
+Everything since 1.2.19: the missions now come in C++ as well as in Lua, they are campaign missions again as Eddy-B's
+were, they play much closer to the originals, and your colony, morale and research go from one mission to the next.
+(1.2.20 to 1.2.24 went to testing only and were never published here.)
+
+### The missions in C++
+
+- **The four missions are now also C++ missions** (`q01Cpp.dll` to `q04Cpp.dll`), and the loader starts those by
+  default. They need nothing but OPU. The Lua missions (`q01Lua` to `q04Lua`, on OP2Lua) are still in the release
+  and play exactly the same game: tested side by side in the game, every unit and colony value is the same at every
+  difficulty. To play the Lua ones, pick them in the loader's Preferences ("Missions"), or set `Missions=Lua` in
+  `OPU\renegades\Renegades.ini`.
+- Both kinds read and write the same carry-over files, so a campaign can switch between them from one mission to the
+  next. A saved game always loads the kind it was saved with.
+- The C++ missions write their logs to `OPU\logs\q01Cpp.log` to `q04Cpp.log`; the Lua ones still to
+  `OP2Lua-q01Lua.log` and so on.
+
+### The campaign
+
+- **Campaign missions, as in the original.** Each mission starts from what you finished the last with: your colony,
+  morale and research come with you from a won mission into the next, as they did in Eddy-B's missions (Mission 4
+  keeps your food and colonists, Missions 2 and 3 your morale; each mission's own setup decides the rest). Mission 1
+  starts with morale at 0, as the original's did. Until now every mission started as a plain game, with morale at 45
+  and nothing carried.
+- **A mission ends as the original did:** "Success" (or a failure), with SAVE and Continue. Continue closes Outpost 2
+  and the Renegades menu goes on to the next mission.
+- **One `.carry` file per mission carries it all.** Each won mission writes its own `q0N.carry` (`q01.carry` after
+  Mission 1, and so on, in `OPU\maps\Renegades`), which now holds your morale and research too, beside your base and
+  colony, and the next mission starts from that one file. The game's own carry-over is kept beside it as
+  `q0N.results`. A new campaign deletes both.
+- The missions are named "(C++ Remake)" and "(Lua Remake)" in the game, e.g. "Outpost : Renegades - Relocation
+  (C++ Remake)".
+
+### Closer to the originals
+
+Run side by side with Eddy-B's original DLLs in Outpost 2 1.3.6, nobody playing, the missions now play as the
+originals do: every unit and every colony value is the same every 100 ticks, at every difficulty, to the end of
+Missions 1 and 3, to tick 200,000 in Mission 4, and in Mission 2 until the remake loses on its own. Fixed on the way:
+
+- **Research at the start.** Each mission said tech level 12 instead of the original's 3 (Missions 1-2) or 5
+  (Missions 3-4), so you started with Concrete Walls and the EDWARD Satellite researched.
+- **Events one game cycle early.** A mission event made while others run (an attack wave beaten, a group lost) first
+  runs two cycles later in the original; the remakes ran it on the next, and Eden's AI took a different turn.
+- **Mission 1's mining beacons** were made before the units, so every unit's number differed from the original's.
+- **Mission 2:** its mining beacons are made as the original makes them, so the game's random numbers stay in step;
+  Eden's south raiders now turn on your Command Center (their area wrapped onto the wrong rows of the map).
+- **Missions 2-4:** Eden picks a repairer for a damaged building as the original did: the closest free ConVec or
+  Repair Vehicle from much further away, skipping one waiting at a Structure Factory.
+- **Mission 3 (Consequences):**
+  - Eden's first attack wave waits until it has six Lynx, or more than your guards, as the original's did, so a lone
+    Lynx no longer sets off for the south.
+  - Plymouth's kit ConVecs come with their kits, its Robo-Miner and Tokamak ConVec build as the original's, and its
+    units move between groups as the original's do.
+  - Eden's third mine is noticed and set up as the original does it, and Eden picks a new salvage truck when the
+    first is destroyed.
+  - The starting food is the original's again: 2,100, 1,600 and 1,300 (Easy, Normal, Hard). 1.2.19 gave 3,800, 2,500
+    and 2,000.
+- **Mission 4 (Raid):**
+  - **The unit parts can be picked up.** When the building hiding them falls, the parts' wreck is left as in the
+    original, so "Bring unit parts to entry point" can be met. Before, no wreck appeared.
+  - Eden's escort Scouts drive with their lights off and reach their waypoints as the original's do, and an escort at
+    the north edge guards the few rows it should, not most of the map.
+- The missions keep track of the units they watch (repair ConVecs, salvage trucks, Scouts and so on) as the originals
+  did, so a new unit under a dead one's number is never taken for it.
+
+### The loader
+
+- **Missions** in Preferences: the C++ missions (the default) or the Lua ones.
+- **Resume** on the mission form (while the game is paused) also brings Outpost 2 back to the front.
+
+### The game
+
+- **OP2Lua 0.8.20** (`OPU\OP2LuaCore.dll`; 1.2.19 had 0.8.12), for the Lua missions.
+- **OP2Launcher 0.9.8** (`OPU\op2launcher.exe`, `OPU\Launcher.dll`), which starts the missions and loads their saved
+  games.
+- **Saves from 1.2.19** load with the mission's script stopped, as all four missions changed: start the mission
+  again.
+
 ## 1.2.19 (2026-11-25)
 
 Everything since 1.2.15: Consequences fixes, an end-of-mission screen, clearer saved-game messages. (1.2.16 to 1.2.18

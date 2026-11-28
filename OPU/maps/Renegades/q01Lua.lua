@@ -1,4 +1,4 @@
--- q01Lua.lua  -  Outpost : Renegades - Relocation (Lua)
+-- q01Lua.lua  -  Outpost : Renegades - Relocation (Lua Remake)
 -- Converted from q01.dll. With q01Lua.placement.lua (what every difficulty makes alike),
 -- this makes the colony's start: what changes with the difficulty, and the beacons the setup rolls.
 -- The objectives, Eden's AI and the mission's events (below the converted part) are written by hand.
@@ -224,12 +224,24 @@ local function repeating(min, max, fn)
   at(due, run)
 end
 
+-- A DLL event that waits on a condition (a group's losses, a unit count, an area). The DLL's runner (0x11004900)
+-- walks its list from the newest event and clears an event's "new" flag (0x08) only when it visits it, so an event
+-- made during a pass is first checked two passes later, one made in InitProc on the second pass. OP2Lua's when()
+-- checks on the next pump, so its first check is skipped.
+local function event_when(pred, fn)
+  local skip = true
+  when(function()
+    if skip then skip = false return false end
+    return pred()
+  end, fn)
+end
+
 -- A group-loss event (0x11004410): `fn` once the group is down to a share of the units it has now. Mode 1: none
 -- left, 2: three quarters left, 3: half left.
 local function on_losses(group, mode, fn)
   local n = group:unit_count()
   local left = mode == 2 and (n * 3) // 4 or mode == 3 and n // 2 or 0
-  when(function() return group:unit_count() <= left end, fn)
+  event_when(function() return group:unit_count() <= left end, fn)
 end
 
 local function make(type, player, at, direction, weapon)
@@ -382,17 +394,25 @@ local function replace_lost_builders()
 end
 
 local repairer
+-- The game's Unit::IsLive on the kept ConVec, as the DLL calls it (0x11001ec3, 0x11001f17). The game's Unit::IsLive (0x475DD0) sets the Unit it's called on to id 0 when the unit is dead
+-- (0x475E0D), so each kept unit the DLL checks with IsLive clears itself the first time it's checked after it
+-- dies, and the DLL's later `id > 0` tests and the game's reuse of the id see that.
+local function repairer_live()
+  if repairer and repairer.alive then return true end
+  repairer = nil
+  return false
+end
 local function repair_tokamak()                              -- 0x11001e91, every 500 ticks
   local tokamak = g.eden_tokamak
   if not (tokamak and tokamak.alive) then return end
   if tokamak.max_hp - tokamak.hp >= 201 then
-    if not (repairer and repairer.alive) then
+    if not repairer_live() then
       repairer = make("ConVec", EDEN, P(0x9F, 0x3A), 4)
       g.repair:take_unit(repairer)
     end
     repairer:repair(tokamak)
   end
-  if tokamak.hp == tokamak.max_hp and repairer and repairer.alive then g.repair:do_exit_map() end
+  if tokamak.hp == tokamak.max_hp and repairer_live() then g.repair:do_exit_map() end
 end
 
 -- 0x1100163e: a straight run of tubes from one end to the other, or, when both ends differ, an L: along x, then
@@ -468,7 +488,7 @@ local function mine_lost()
     builders[3] = g.robominer
     g.base:take_unit(g.robominer.unit)
   end
-  when(function() return players[EDEN]:unit_count("CommonOreMine") == 1 end, start_mining)
+  event_when(function() return players[EDEN]:unit_count("CommonOreMine") == 1 end, start_mining)
   build_base()
 end
 
@@ -482,7 +502,7 @@ start_mining = function()
   g.mining:setup(mine, smelter, RECT(0x8D, 5, 0x93, 9))
   for _, u in ipairs(players[EDEN]:units("CargoTruck")) do g.mining:take_unit(u) end
   repeating(500, 500, keep_trucks)
-  when(function() return players[EDEN]:unit_count("CommonOreMine") == 0 end, mine_lost)
+  event_when(function() return players[EDEN]:unit_count("CommonOreMine") == 0 end, mine_lost)
   if g.base and g.robominer then g.base:remove_unit(g.robominer.unit) end
 end
 
@@ -544,6 +564,8 @@ end
 -- campaign store as q0N.carry beside this DLL. Status-bar tiles, Lua's 1-based players, the API's names:
 -- - cells: { x, y, cell type, tile }, for each cell whose type is above 0xF (the tile for dozed and rubble only);
 -- - colony: the human player's difficulty (0-2), food, kids, ore, rare ore, scientists and workers (no RLV count);
+-- - morale: the human player's whole morale record (player:morale_state(), the block the game itself carries
+--   between campaign missions), and techs: the topics the human player has (player:techs());
 -- - units: every player's, the highest first, structures then vehicles: type, player, x, y, a ConVec's kit and its
 --   weapon (a Guard Post kit's turret), a truck's cargo and amount, any other unit's weapon, and a Structure
 --   Factory's or Spaceport's six bays ({ kit, weapon or cargo }).
@@ -615,7 +637,8 @@ local function carry_over(mission_name, difficulty)
     for _, u in ipairs(players[id]:units()) do if u.is_building then add(id, u) end end
     for _, u in ipairs(players[id]:units()) do if u.is_vehicle then add(id, u) end end
   end
-  return { mission = mission_name, tick = game.tick(), colony = colony, cells = cells, units = units }
+  return { mission = mission_name, tick = game.tick(), colony = colony, morale = p:morale_state(),
+           techs = p:techs(), cells = cells, units = units }
 end
 
 local function save_carry_over(mission_name, difficulty, why)
@@ -703,17 +726,17 @@ function on_init()
   when(carry_won, function() save_carry_over("q01", state.difficulty, "all the victory conditions met") end)
 
   -- Coming near Eden's base brings its forces out early.
-  when(player_in(RECT(0x87, 1, 0x87 + 0x18, 1 + 0x20)), first_wave)
-  when(player_in(RECT(0x8A, 1, 0x8A + 0x18, 1 + 0x0A)), second_wave)
+  event_when(player_in(RECT(0x87, 1, 0x87 + 0x18, 1 + 0x20)), first_wave)
+  event_when(player_in(RECT(0x8A, 1, 0x8A + 0x18, 1 + 0x0A)), second_wave)
   mission.failure(trigger.operational{type = "CommandCenter", compare = "==", count = 0, player = HUMAN},
                   "no working Command Center")
 
   -- What follows from the mines on both sides. Eden's mine (P(0x91, 0x1D)) is made by the placement.
-  when(function() return players[EDEN]:unit_count("CommonOreMine") == 0 end, build_base)
+  event_when(function() return players[EDEN]:unit_count("CommonOreMine") == 0 end, build_base)
   local truck_delay = state.difficulty * 1000
-  when(function() return players[HUMAN]:unit_count("CommonOreMine") == 1 end,
+  event_when(function() return players[HUMAN]:unit_count("CommonOreMine") == 1 end,
        function() once(truck_delay + 2500, truck_delay + 2500, extra_trucks) end)
-  when(function() return players[HUMAN]:unit_count("CargoTruck") == 0 end,
+  event_when(function() return players[HUMAN]:unit_count("CargoTruck") == 0 end,
        function() once(truck_delay + 500, truck_delay + 500, extra_trucks) end)
   start_mining()
   repeating(3000, 7000, quake_anywhere)
@@ -721,10 +744,9 @@ function on_init()
 end
 
 -- Where this differs from q01.dll, on purpose or for want of an exact match (../../findings/decompile/q01.md):
--- - Measured against the DLL in the game (q01.md): Eden's units match it tile for tile until tick 8,400 on Easy
---   and 15,900 on Normal, and to the end on Hard. On Easy, Eden's Earthworker then starts on another tube tile;
---   why is open.
+-- - Measured against the DLL in the game (OPU 1.3.6, nobody playing, ../../findings/HARNESS-RUNS.md): the same
+--   game, every unit and player value identical every 100 ticks, to the mission's end at every difficulty.
 -- - One Tokamak repair watch, where the DLL adds another each time its base builder runs.
+-- - The repair ConVec carries nothing; the DLL gives it 0x40 (RPG, not a kit) as its cargo, which nothing reads.
 -- - "Common Metals" in the ore objective; the DLL says "Commom".
--- - The repair ConVec carries nothing; the DLL makes it with 0x40 as its cargo.
 -- - The DLL's flag at 0x1101205a, which would rebuild Eden's base after a wave, is never set, so that's left out.

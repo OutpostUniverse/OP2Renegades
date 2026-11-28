@@ -1,4 +1,4 @@
--- q02Lua.lua  -  Outpost : Renegades - Onslaught (Lua)
+-- q02Lua.lua  -  Outpost : Renegades - Onslaught (Lua Remake)
 -- Converted from q02.dll. With q02Lua.placement.lua (what every difficulty makes alike),
 -- this makes the colony's start: what changes with the difficulty, and the beacons the setup rolls.
 -- The objectives, the computer players' AI and the mission's events (below the converted part) are written by hand.
@@ -109,11 +109,11 @@ local DIFFICULTIES = {
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Low", at = { 109, 43 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Low", at = { 103, 57 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 121, 38 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar1", variant = "Random", at = { 17, 10 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 135, 58 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Random", at = { 165, 7 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 2, variant = 3, at = { 17, 10 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 135, 58 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 1, variant = 3, at = { 165, 7 }, beacon_raw = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "High", at = { 213, 40 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 241, 26 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 241, 26 }, beacon_raw = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 66, 5 }, beacon = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 195, 22 }, beacon = true },
       { carry_over = true },   -- the stand-in carry-over from here (InitMap's part)
@@ -195,11 +195,11 @@ local DIFFICULTIES = {
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Low", at = { 109, 43 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Low", at = { 103, 57 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 121, 38 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar1", variant = "Random", at = { 17, 10 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 135, 58 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Random", at = { 165, 7 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 2, variant = 3, at = { 17, 10 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 135, 58 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 1, variant = 3, at = { 165, 7 }, beacon_raw = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "High", at = { 213, 40 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 241, 26 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 241, 26 }, beacon_raw = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 66, 5 }, beacon = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 195, 22 }, beacon = true },
       { carry_over = true },   -- the stand-in carry-over from here (InitMap's part)
@@ -281,11 +281,11 @@ local DIFFICULTIES = {
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Low", at = { 109, 43 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Low", at = { 103, 57 }, beacon = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 121, 38 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar1", variant = "Random", at = { 17, 10 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 135, 58 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Random", at = { 165, 7 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 2, variant = 3, at = { 17, 10 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 135, 58 }, beacon_raw = true },
+      { type = "MiningBeacon", ore = 0, yield = 1, variant = 3, at = { 165, 7 }, beacon_raw = true },
       { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "High", at = { 213, 40 }, beacon = true },
-      { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 241, 26 }, beacon = true },
+      { type = "MiningBeacon", ore = 0, yield = 0, variant = 3, at = { 241, 26 }, beacon_raw = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 66, 5 }, beacon = true },
       { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 195, 22 }, beacon = true },
       { carry_over = true },   -- the stand-in carry-over from here (InitMap's part)
@@ -448,6 +448,19 @@ function make_in_order(d, rolled)
       local b = copy(t)
       b.beacon = nil
       game.create_beacon(b)
+    elseif t.beacon_raw then
+      -- q02.dll's own numbers (its beacon table, 0x11014890), straight to the game's CreateBeacon: four of its beacons
+      -- have variant 3, which has no name and which the game keeps as given, drawing nothing; "Random" would draw
+      -- Rand(3) for each, and every random number after would differ (Eden's factories pick other jobs at tick 44).
+      -- Needs OP2Lua 0.8.15; an older core makes them random, as up to 1.2.21.
+      local b = copy(t)
+      b.beacon_raw = nil
+      if game.create_beacon_raw then
+        game.create_beacon_raw(b)
+      else
+        game.create_beacon{ type = b.type, ore = "Common", variant = "Random", at = b.at,
+                            yield = ({ [0] = "Bar3", [1] = "Bar2", [2] = "Bar1" })[b.yield] }
+      end
     else
       make_unit(players[t.player], t, t.at, d.players[t.player] and d.players[t.player].kits, true)
     end
@@ -495,12 +508,25 @@ end
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The mission itself, written by hand from q02.dll (Renegades' own event list, ../../findings/decompile/q02.md).
--- The DLL's numbers are kept as it has them: P() and RECT() turn its internal tiles (x + 32 on this 256-wide map)
--- into status-bar ones, so each line can be checked against the address it came from.
+-- The DLL's numbers are kept as it has them: P() turns its internal tiles (x + 32 on this 256-wide map) into
+-- status-bar ones, and RECT() hands its rectangles to the game as they are, so each line can be checked against the
+-- address it came from.
 -- ---------------------------------------------------------------------------------------------------------------
 
 local function P(x, y) return { x - 31, y + 1 } end
-local function RECT(x1, y1, x2, y2) return { x1 - 31, y1 + 1, x2 - 31, y2 + 1 } end
+-- A DLL rectangle. From OP2Lua 0.8.17 it goes to the game raw ({ ..., raw = true }), as the DLL's MAP_RECT does: a
+-- status-bar rectangle has each corner wrapped onto the map, and the south raid's area (0x11003B2B) runs to row 0x5C
+-- of this 64-row map, so wrapped it became rows 28-30 and never fired. On an older core, status-bar corners.
+local raw_rects
+local function RECT(x1, y1, x2, y2)
+  if raw_rects == nil then
+    local a, b, c = tostring(game.version and game.version() or ""):match("^(%d+)%.(%d+)%.(%d+)")
+    a, b, c = tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
+    raw_rects = a > 0 or b > 8 or (b == 8 and c >= 17)
+  end
+  if raw_rects then return { x1, y1, x2, y2, raw = true } end
+  return { x1 - 31, y1 + 1, x2 - 31, y2 + 1 }
+end
 local function IX(unit) return unit.x + 31 end              -- a unit's tile as the DLL has it
 local function IY(unit) return unit.y - 1 end
 local DIRS = { [0] = "East", "SouthEast", "South", "SouthWest", "West", "NorthWest", "North", "NorthEast" }
@@ -531,6 +557,49 @@ local repairers = {}           -- 0x110162AC: a structure's repairer, by the str
 -- ---------------------------------------------------------------------------------------------------------------
 
 local carry = { data = nil, difficulty = nil }
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- The carry-over's colony, morale and research, the same in q02-q04 (master copy: tools/carry/restore.lua; paste
+-- it in whole, OP2Lua has no require). A campaign mission gets these from the game itself before its setup runs
+-- (LoadCampaignState, 0x4899C0: the colony values, the whole morale record and the research); the remake gives
+-- them back from q0N.carry at the same point, before its own setup changes what the original's InitProc changes,
+-- so q0N.carry alone carries the campaign on. A topic this mission's tech tree hasn't is left out.
+-- ---------------------------------------------------------------------------------------------------------------
+
+local function restore_colony(carried)
+  if not carried then return end
+  local p = players[1]
+  local c = carried.colony or {}
+  for _, k in ipairs({ "food", "ore", "rare_ore", "workers", "scientists", "kids" }) do
+    if math.type(c[k]) == "integer" then p[k] = c[k] end
+  end
+  -- The morale record: each field the file names, the others keep their values. A field the record hasn't, or a
+  -- value that isn't a whole number, is logged and skipped (as in the C++ remakes): set_morale_state raises an error
+  -- on one, which would stop on_init here and leave the mission without its setup.
+  if type(carried.morale) == "table" then
+    local names, good = p:morale_state(), {}
+    for k, v in pairs(carried.morale) do
+      if type(k) ~= "string" or names[k] == nil then
+        print(("set_morale_state: no morale field '%s'"):format(tostring(k)))
+      elseif math.type(v) ~= "integer" then
+        print(("set_morale_state: '%s' isn't a whole number"):format(k))
+      else
+        good[k] = v
+      end
+    end
+    p:set_morale_state(good)
+  end
+  local given = 0
+  for _, id in ipairs(type(carried.techs) == "table" and carried.techs or {}) do
+    if game.tech(id) and not p:has_tech(id) then
+      p:mark_research(id)
+      given = given + 1
+    end
+  end
+  print(("Carry-over given back: food %s, workers %s, morale %s (level %s), %d of %d topics"):format(
+    tostring(c.food), tostring(c.workers), carried.morale and tostring(carried.morale.morale) or "not carried",
+    carried.morale and tostring(carried.morale.level) or "-", given, type(carried.techs) == "table" and #carried.techs or 0))
+end
 
 local function load_carry_over(name)
   if not campaign then print("This OP2LuaCore has no campaign store: the stand-in start") return nil end
@@ -636,6 +705,8 @@ end
 -- campaign store as q0N.carry beside this DLL. Status-bar tiles, Lua's 1-based players, the API's names:
 -- - cells: { x, y, cell type, tile }, for each cell whose type is above 0xF (the tile for dozed and rubble only);
 -- - colony: the human player's difficulty (0-2), food, kids, ore, rare ore, scientists and workers (no RLV count);
+-- - morale: the human player's whole morale record (player:morale_state(), the block the game itself carries
+--   between campaign missions), and techs: the topics the human player has (player:techs());
 -- - units: every player's, the highest first, structures then vehicles: type, player, x, y, a ConVec's kit and its
 --   weapon (a Guard Post kit's turret), a truck's cargo and amount, any other unit's weapon, and a Structure
 --   Factory's or Spaceport's six bays ({ kit, weapon or cargo }).
@@ -707,7 +778,8 @@ local function carry_over(mission_name, difficulty)
     for _, u in ipairs(players[id]:units()) do if u.is_building then add(id, u) end end
     for _, u in ipairs(players[id]:units()) do if u.is_vehicle then add(id, u) end end
   end
-  return { mission = mission_name, tick = game.tick(), colony = colony, cells = cells, units = units }
+  return { mission = mission_name, tick = game.tick(), colony = colony, morale = p:morale_state(),
+           techs = p:techs(), cells = cells, units = units }
 end
 
 local function save_carry_over(mission_name, difficulty, why)
@@ -734,7 +806,8 @@ local function route(points)
 end
 
 -- The DLL's events (mission-framework.md), worked as its runner works them: every game cycle, from the newest event
--- to the oldest. An event made during a pass waits for the next one; a one-shot event goes once it fires.
+-- to the oldest. A pass clears the "new" mark only on the events it visits, so an event made during a pass is first
+-- run two passes later (one made in the setup, on the second pass); a one-shot event goes once it fires.
 local events = {}
 
 local function add_event(ev)
@@ -751,10 +824,10 @@ local function run_events()
   for i = #events, 1, -1 do
     local ev = events[i]
     if not ev.skip and not ev.dead then ev:run() end
+    ev.skip = false   -- cleared only on the events this pass visits (0x11004960)
   end
   local kept = {}
   for _, ev in ipairs(events) do
-    ev.skip = false
     if not ev.dead then kept[#kept + 1] = ev end
   end
   events = kept
@@ -1474,9 +1547,9 @@ end
 
 -- 0x11004600, every 100: every vehicle of player 1 within 12 of the evacuation point lets the last objective count.
 local function all_vehicles_check()
-  local r = RECT(EVAC[1] - 12, EVAC[2] - 12, EVAC[1] + 12, EVAC[2] + 12)
+  local x1, y1, x2, y2 = EVAC[1] - 12, EVAC[2] - 12, EVAC[1] + 12, EVAC[2] + 12
   for _, v in ipairs(players[HUMAN]:units()) do
-    if v.is_vehicle and not (v.x >= r[1] and v.x <= r[3] and v.y >= r[2] and v.y <= r[4]) then return end
+    if v.is_vehicle and not (IX(v) >= x1 and IX(v) <= x2 and IY(v) >= y1 and IY(v) <= y2) then return end
   end
   state.all_vehicles:enable()
 end
@@ -1629,23 +1702,54 @@ local function raid_north()
 end
 
 -- The computer players' repairs (0x11006FBB, every 500). Each damaged structure (101 or more) of theirs gets the
--- closest idle, empty ConVec not on a Structure Factory's dock (0x11006D07), or a Repair Vehicle, within 8 tiles
--- (0x11006D88: the search stops once the distance's high word reaches 8).
+-- closest idle, empty ConVec not on a Structure Factory's dock (0x11006D07), or a Repair Vehicle, within the game's
+-- ClosestEnumerator reach (0x11006D88: the search stops once the distance's high word has a bit of 0xFFF8 set).
+-- A ConVec on a Structure Factory's dock (0x11006D07 in q02.dll): the first unit the game's LocationEnumerator gives
+-- on the tile one up and 1 left (Eden) or 2 right (Plymouth) of the ConVec is a Structure Factory. The enumerator
+-- finds a structure on any tile of its footprint (game.units_at, OP2Lua 0.8.16): q02's south factory at (138,48)
+-- covers (139,48), so a ConVec at (140,49) is on its dock. An older core has only the unit's own tile to go by.
 local function on_factory_dock(v)
   local x = v.x + (players[v.owner + 1].is_eden and -1 or 2)
+  if game.units_at then
+    local first = game.units_at({ x, v.y - 1 })[1]
+    return first ~= nil and first.type == "StructureFactory"
+  end
   for _, s in ipairs(game.units_in_rect({ x, v.y - 1, x, v.y - 1 })) do
     if s.x == x and s.y == v.y - 1 then return s.type == "StructureFactory" end
   end
   return false
 end
 
+local function empty_convec(v)
+  return v.kit == "None" or v.kit == "" or v.kit == nil
+end
+
+-- The closest repairer for structure b (0x11006D88 in q02.dll): the game's ClosestEnumerator from b's tile, nearest
+-- first by its own measure, up to the first unit whose distance (about squared pixels) has a bit of 0xFFF80000 set,
+-- about 22 tiles. The first unit of player p, live and not busy, that is an empty ConVec not on a Structure Factory's
+-- dock, or a Repair Vehicle, is the one. game.units_closest gives the distances from OP2Lua 0.8.16; on an older core
+-- it is the nearest by squared tile distance under 64, as up to Renegades 1.2.21.
 local function closest_repairer(b, p)
+  local units, dists = game.units_closest({ b.x, b.y })
+  if dists then
+    for i, v in ipairs(units) do
+      if dists[i] >= 0x80000 then return nil end
+      if v.owner == p - 1 and v.alive and not v.busy then
+        if v.type == "ConVec" then
+          if not on_factory_dock(v) and empty_convec(v) then return v end
+        elseif v.type == "RepairVehicle" then
+          return v
+        end
+      end
+    end
+    return nil
+  end
   local best, best_d
   for _, v in ipairs(players[p]:units()) do
     if v.is_vehicle and v.alive and not v.busy then
       local ok
       if v.type == "ConVec" then
-        ok = not on_factory_dock(v) and (v.kit == "None" or v.kit == "" or v.kit == nil)
+        ok = not on_factory_dock(v) and empty_convec(v)
       else
         ok = v.type == "RepairVehicle"
       end
@@ -1808,6 +1912,7 @@ function on_init()
   local d = DIFFICULTIES[difficulty]
   print("Difficulty: " .. difficulty)
   carry.data = load_carry_over("q01")
+  restore_colony(carry.data)
   make_things(d)
   make_in_order(d, BEACONS.rolled)
   for id, p in pairs(d.players) do make_player(players[id], p) end
@@ -2301,9 +2406,11 @@ function on_init()
 end
 
 -- Where this differs from q02.dll, on purpose or for want of an exact match (../../findings/decompile/q02.md):
--- - Measured against the DLL in the game (q02.md): every unit matches at tick 1, and Plymouth's convoy and
---   reinforcements come on the same ticks at every difficulty. Eden's own AI drifts from tick 100-500 (a factory a
---   little early, trucks a tile apart); why is open.
+-- - Measured against the DLL in the game (OPU 1.3.6, nobody playing, both as campaign mission 2 from the same q01
+--   carry-over, ../../findings/HARNESS-RUNS.md): differed from tick 100 (player 1's common ore 7,750 against 7,900)
+--   until four beacons' variant 3 was made raw (beacon_raw, OP2Lua 0.8.15; ../../c/test/HARNESS-RUN-136-2026-11-26.md).
+--   Now it differs from tick 27,300 on Easy (Eden Lynx), 17,100 on Normal and 16,100 on Hard (an Eden ConVec repairing
+--   in the DLL and idle here).
 -- - The start is rebuilt from q01.carry, which q01's remake writes when it's won, in place of Q01.mis. Without
 --   one, it's the stand-in carry-over (q01 won at tick 2900 in the harness), baked in by op2dll, with InitMap's
 --   moves of far-off vehicles already done. The "You're cheating!" check is a message, not a message box.

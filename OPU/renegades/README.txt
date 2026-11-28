@@ -1,10 +1,12 @@
-OUTPOST 2: RENEGADES - the Lua remakes
-=====================================
+OUTPOST 2: RENEGADES - the remakes
+==================================
 
 Outpost 2: Renegades is a four-mission Plymouth campaign made by Eddy-B and the Renegades team in 2004-2006:
 Relocation, Onslaught, Consequences and Raid. Its source code was lost and some of its missions crashed. This is the
-campaign remade as OP2Lua missions for Outpost 2 with the Outpost Universe update (OPU 1.4.1), with a loader that
-brings back its own menus.
+campaign remade for Outpost 2 with the Outpost Universe update (OPU 1.4.1), with a loader that brings back its own
+menus. The missions come twice, and both play the same game: as C++ missions (the loader's default) and as OP2Lua
+missions. Change which in the loader's Preferences ("Missions"), or with Missions=Cpp / Lua in Renegades.ini; a
+campaign can change between missions, as both read and write the same carry-over.
 
 Credits: Eddy-B (mission programming); Hooman, Hacker and Cynex (additional coding); TH300 (map designs);
 MoogleKupoHax, Shuffles and Freeza-CII (additional graphics); Gwyned (novella); beta-testing by Mez, Leviathan, TH300,
@@ -41,11 +43,11 @@ What goes where:
                               loader, copy lang.en.ini to lang.<code>.ini.
   OPU\Renegades.dll           the in-game look: the "OP: RENEGADES" title, the R in the command pane
   OPU\ren2res.dll             Renegades' in-game art, used by Renegades.dll
-  OPU\OP2LuaCore.dll          OP2Lua 0.8.12 (the missions need it; it replaces an older one); saved games keep
-                              the missions' scripts
-  OPU\op2launcher.exe, Launcher.dll   0.9.6: start a mission, or a saved game, straight from the loader
-  OPU\maps\Renegades\         the four missions, their maps and Renegades' voice lines
-  OPU\logs\                   where OP2Lua writes the missions' logs
+  OPU\OP2LuaCore.dll          OP2Lua 0.8.20 (the Lua missions need it; it replaces an older one); saved games
+                              keep the missions' scripts
+  OPU\op2launcher.exe, Launcher.dll   0.9.8: start a mission, or a saved game, straight from the loader
+  OPU\maps\Renegades\         the four missions in C++ and in Lua, their maps and Renegades' voice lines
+  OPU\logs\                   where the missions write their logs (q01Cpp.log, OP2Lua-q01Lua.log, ...)
 
 PLAYING
 -------

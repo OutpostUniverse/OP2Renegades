@@ -1,10 +1,10 @@
--- q04Lua.placement.lua  -  Outpost : Renegades - Raid (Lua)
+-- q04Lua.placement.lua  -  Outpost : Renegades - Raid (Lua Remake)
 -- Converted from q04.dll: what its setup makes at every difficulty. What changes with the
 -- difficulty (more units on Easy, colonists, stores, research) and the beacons it rolls are in q04Lua.lua.
 -- Coordinates are the in-game status-bar ones (map file tile + 1).
 -- Its beacons and Player 2's base are made in q04Lua.lua's on_init, in the order the original makes them.
 return {
-  name = "Outpost : Renegades - Raid (Lua)", map = "Q04.map", tech = "Q03.tek",
+  name = "Outpost : Renegades - Raid (Lua Remake)", map = "Q04.map", tech = "Q03.tek",
   type = "4", max_tech = 5, players_count = 4,
 
   players = {

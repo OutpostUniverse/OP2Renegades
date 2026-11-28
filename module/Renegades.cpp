@@ -7,6 +7,10 @@
 //   - the random seed the loader chose (RENEGADES_SEED), in place of the clock's;
 //   - the player's name from the loader's Preferences in the game's player record, which op2launcher's start leaves
 //     empty, and the "Renegades v<release>" message at a mission's start (the missions' scripts carry no version);
+//   - campaign starts, as Renegades' menu made them: the game's own carry-over (colony, morale, research) from the
+//     last won mission (RENEGADES_CAMPAIGN, RENEGADES_RESULTS_IN/_OUT), kept in a file between games, and back to
+//     the loader when a campaign mission ends, after the game's own Success / SAVE / Continue, not to the stock
+//     campaign's mission menu;
 //   - saved games as SGAMEn.REN, Renegades' own slots, as the original mod made them, with a Renegades save tag so
 //     that only a Renegades game loads them.
 // Nothing on disk is changed, and it only acts when the Renegades loader started the game (environment variable
@@ -392,17 +396,7 @@ static void UseVersionLine() {
         g_versionLinePatched ? "patched" : "not yet: OPU's line isn't there; tried again at the mission's start");
 }
 
-// The game's TethysGame::StartGame, called on with the player's name filled in, then the start message once the
-// mission has started. __fastcall with the unused EDX takes `this` in ECX and the GameStartInfo on the stack, popped
-// by the callee, as the __thiscall call site expects.
-static int __fastcall StartGameHook(void* game, void*, char* gsi) {
-    if (g_playerName[0]) memcpy(gsi + kGsiPlayerName, g_playerName, kNameSize);
-    SetVersionLine();
-    using StartGame = int(__thiscall*)(void*, char*);
-    const int ok = reinterpret_cast<StartGame>(kStartGame)(game, gsi);
-    if (ok) PostStartMessage();
-    return ok;
-}
+static int __fastcall StartGameHook(void* game, void*, char* gsi);
 
 // The mission's start (TApp::OnLoadScript's call of TethysGame::StartGame at 0x487758) goes through StartGameHook:
 // - the player's name from the loader's Preferences (`[Game] Name` in OPU\outpost2.ini, at most 12 characters), so the
@@ -428,6 +422,177 @@ static void UseStartHook() {
     g_startGamePatched = Poke(kStartGameCall, ours, sizeof(ours));
     Log("start: name '%s' for player 0, message '%s' (%s)", g_playerName[0] ? g_playerName : "(the game's own)",
         g_startMessage[0] ? g_startMessage : "(no version found)", g_startGamePatched ? "patched" : "NOT patched");
+}
+
+// Campaign missions, as Renegades' own menu started them (findings/decompile/renshell.md): the loader names the mission
+// (RENEGADES_CAMPAIGN, 1-4) and the game's carry-over files (RENEGADES_RESULTS_IN, the last won mission's; _OUT, this
+// one's). The start is then a campaign start: GameImpl::PrepareGame (0x4893B0) gets a MissionResults (0x3DD bytes,
+// the GameStartInfo's 0xBA and the carry-over after it) with the campaign flag (StartupFlags bit 3, missionType in bits
+// 9-13) and the finished mission's number at +0x16A, and LoadCampaignState (0x4899C0) gives the player its colony,
+// morale and research before the mission's setup runs. Without _IN (the campaign's first mission, or no file), the
+// carry-over is empty, as the menu's zeroed start info was for q01: player 1's morale starts at 0, not a plain game's 45.
+// With the flag, PrepareGame names the DLL itself, sprintf(+0x10, isEden ? "E%02d.DLL" : "P%02d.DLL", [+0x16A] + 1)
+// (0x4893FA-0x48941D; Renegades' op2mod made it Q%02d); the operands of its two pushes (0x48940C, 0x489415) point at the
+// name op2launcher gave, for this call only. At a mission's end the game fills the MissionResults (GetMissionResults
+// 0x489B00, from 0x49CB21) and hands it to TApp (0x486DB0, called at 0x49CB4A); a won campaign mission's is written
+// to _OUT there, for the next.
+static const uintptr_t kFormatPushEden = 0x48940B;
+static const uintptr_t kFormatPushPlymouth = 0x489414;
+static const uintptr_t kEdenFormat = 0x4E9728;
+static const uintptr_t kPlymouthFormat = 0x4E971C;
+static const uintptr_t kEndCall = 0x49CB4A;
+static const uintptr_t kEndTarget = 0x486DB0;
+static const size_t kGsiSize = 0xBA;
+static const size_t kResultsSize = 0x3DD;
+static const size_t kResultsTermReason = 0xBA;
+static const size_t kResultsMissionType = 0x16A;
+static const size_t kGsiScriptName = 0x10;
+static const size_t kScriptNameSize = 0x50;
+static int g_campaignMission = 0;
+static std::string g_resultsIn, g_resultsOut;
+static unsigned char g_results[kResultsSize];
+static char g_dllFormat[2 * kScriptNameSize + 1];
+static unsigned char g_endCallStock[5] = {};
+static bool g_endPatched = false;
+
+static bool IsPush(uintptr_t at, uintptr_t imm) {
+    const auto* p = reinterpret_cast<const unsigned char*>(at);
+    return p[0] == 0x68 && *reinterpret_cast<const uint32_t*>(p + 1) == imm;
+}
+
+// The start info made into a campaign start in g_results; false (a plain start) if the code isn't the expected one.
+static bool CampaignStart(const char* gsi) {
+    if (!IsPush(kFormatPushEden, kEdenFormat) || !IsPush(kFormatPushPlymouth, kPlymouthFormat)) {
+        Log("campaign: PrepareGame's DLL name code (0x48940B, 0x489414) isn't the expected one: a plain start");
+        return false;
+    }
+    memset(g_results, 0, sizeof(g_results));
+    const char* from = "an empty carry-over";
+    if (!g_resultsIn.empty()) {
+        FILE* f = nullptr;
+        if (fopen_s(&f, g_resultsIn.c_str(), "rb") == 0 && f) {
+            const size_t n = fread(g_results, 1, sizeof(g_results), f);
+            fclose(f);
+            if (n == sizeof(g_results)) {
+                from = g_resultsIn.c_str();
+            } else {
+                memset(g_results, 0, sizeof(g_results));
+                Log("campaign: %s holds %u bytes, not %u: an empty carry-over", g_resultsIn.c_str(),
+                    static_cast<unsigned>(n), static_cast<unsigned>(kResultsSize));
+            }
+        } else {
+            Log("campaign: no %s: an empty carry-over", g_resultsIn.c_str());
+        }
+    }
+    memcpy(g_results, gsi, kGsiSize);
+    const int finished = g_campaignMission - 1;
+    uint32_t flags = 0;
+    memcpy(&flags, g_results, 4);
+    flags = (flags | 8u) & ~(0x1Fu << 9);
+    flags |= (static_cast<uint32_t>(finished) & 0x1F) << 9;
+    memcpy(g_results, &flags, 4);
+    const int won = 3;
+    memcpy(g_results + kResultsTermReason, &won, 4);
+    memcpy(g_results + kResultsMissionType, &finished, 4);
+    // the name op2launcher gave, as a format with nothing to fill in
+    const char* name = gsi + kGsiScriptName;
+    size_t o = 0;
+    for (size_t i = 0; i < kScriptNameSize && name[i]; ++i) {
+        if (name[i] == '%') g_dllFormat[o++] = '%';
+        g_dllFormat[o++] = name[i];
+    }
+    g_dllFormat[o] = 0;
+    int32_t food = 0;
+    memcpy(&food, g_results + kResultsMissionType + 4, 4);   // PlayerStartInfo.food, right after missionType
+    Log("campaign: mission %d (%s) from %s; food %d", g_campaignMission, g_dllFormat, from, food);
+    return true;
+}
+
+// The game's TethysGame::StartGame, called on with the player's name filled in, then the start message once the
+// mission has started. __fastcall with the unused EDX takes `this` in ECX and the GameStartInfo on the stack, popped
+// by the callee, as the __thiscall call site expects. A campaign start hands PrepareGame g_results instead.
+static int __fastcall StartGameHook(void* game, void*, char* gsi) {
+    if (g_playerName[0]) memcpy(gsi + kGsiPlayerName, g_playerName, kNameSize);
+    SetVersionLine();
+    using StartGame = int(__thiscall*)(void*, char*);
+    int ok = 0;
+    if (g_campaignMission && CampaignStart(gsi)) {
+        const uint32_t ours = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_dllFormat));
+        Poke(kFormatPushEden + 1, &ours, 4);
+        Poke(kFormatPushPlymouth + 1, &ours, 4);
+        ok = reinterpret_cast<StartGame>(kStartGame)(game, reinterpret_cast<char*>(g_results));
+        const uint32_t eden = kEdenFormat, plymouth = kPlymouthFormat;
+        Poke(kFormatPushEden + 1, &eden, 4);
+        Poke(kFormatPushPlymouth + 1, &plymouth, 4);
+        Log("campaign: PrepareGame = %d", ok);
+    } else {
+        ok = reinterpret_cast<StartGame>(kStartGame)(game, gsi);
+    }
+    if (ok) PostStartMessage();
+    return ok;
+}
+
+// The end of a mission (see CampaignStart), once the player has left the game's own end dialog (Success / Failure,
+// SAVE / Continue, in Dans_RULE_UIFrame::EndMission 0x49C8F0): a won campaign mission's MissionResults go to
+// RENEGADES_RESULTS_OUT. A campaign game then closes instead of going on to TApp::ActivateShell (0x486DB0), which would
+// open the stock campaign's mission menu for the next mission ("Plymouth Mission 2 Menu", whose Start Mission loads the
+// stock P02.DLL): the loader is Renegades' menu and starts the next mission itself.
+static int __fastcall EndGameHook(void* app, void*, int reason, unsigned char* results) {
+    if (results && !g_resultsOut.empty()) {
+        if (reason == 3 && (results[0] & 8)) {
+            FILE* f = nullptr;
+            bool ok = fopen_s(&f, g_resultsOut.c_str(), "wb") == 0 && f;
+            if (ok) {
+                ok = fwrite(results, 1, kResultsSize, f) == kResultsSize;
+                fclose(f);
+            }
+            Log("campaign: won; the carry-over written to %s (%s)", g_resultsOut.c_str(), ok ? "done" : "FAILED");
+        } else {
+            Log("campaign: the mission ended (reason %d, campaign flag %d): no carry-over written", reason, results[0] & 8 ? 1 : 0);
+        }
+    }
+    // The game doesn't get back to TApp::Run's loop from here without the shell (a WM_QUIT posted now, or later from
+    // outside, is never taken: checked 2026-11-26), so the process ends here; each DLL's shutdown still runs (OP2Lua
+    // writes its result file then).
+    if (results && (results[0] & 8)) {
+        Log("campaign: the mission ended (reason %d): the game closes, back to the loader", reason);
+        ExitProcess(0);
+    }
+    using EndGame = int(__thiscall*)(void*, int, unsigned char*);
+    return reinterpret_cast<EndGame>(kEndTarget)(app, reason, results);
+}
+
+static void UseCampaign() {
+    char p[MAX_PATH] = "";
+    if (GetEnvironmentVariableA("RENEGADES_RESULTS_IN", p, sizeof(p))) g_resultsIn = p;
+    p[0] = 0;
+    if (GetEnvironmentVariableA("RENEGADES_RESULTS_OUT", p, sizeof(p))) g_resultsOut = p;
+    // the end: a won campaign mission's carry-over, and back to the loader after any campaign mission, for a new start
+    // or a loaded game alike (Select Mission writes no carry-over but ends the same way)
+    {
+        const unsigned char* at = reinterpret_cast<const unsigned char*>(kEndCall);
+        const uintptr_t target = kEndCall + 5 + *reinterpret_cast<const int32_t*>(at + 1);
+        if (at[0] != 0xE8 || target != kEndTarget) {
+            Log("campaign: the code at 0x49CB4A isn't the expected call: no carry-over is written");
+        } else {
+            memcpy(g_endCallStock, at, sizeof(g_endCallStock));
+            unsigned char ours[5] = { 0xE8 };
+            const int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&EndGameHook) - (kEndCall + 5));
+            memcpy(ours + 1, &rel, 4);
+            g_endPatched = Poke(kEndCall, ours, sizeof(ours));
+        }
+    }
+    // the start
+    char v[8] = "";
+    GetEnvironmentVariableA("RENEGADES_CAMPAIGN", v, sizeof(v));
+    if (v[0] && !v[1] && v[0] >= '1' && v[0] <= '9') {
+        g_campaignMission = v[0] - '0';
+    } else if (v[0]) {
+        Log("campaign: RENEGADES_CAMPAIGN=%s isn't a mission number 1-9: a plain start", v);
+    }
+    Log("campaign: %s%d, carry-over from %s, to %s (%s)", g_campaignMission ? "a campaign start of mission " : "a plain start ",
+        g_campaignMission, g_resultsIn.empty() ? "(none)" : g_resultsIn.c_str(),
+        g_resultsOut.empty() ? "(none)" : g_resultsOut.c_str(), g_endPatched ? "end patched" : "end not patched");
 }
 
 // Saved games as SGAMEn.REN and SGAME10.REN (see kSaveExts).
@@ -554,6 +719,7 @@ extern "C" __declspec(dllexport) void InitMod(const char* iniSectionName) {
     UseDifficulty();
     UseSeed();
     UseStartHook();
+    UseCampaign();
     UseRenSaves();
     UseRenSaveTag();
     UseVersionLine();
@@ -583,6 +749,7 @@ extern "C" __declspec(dllexport) void DestroyMod() {
     if (g_difficultyPatched) Poke(kStartDifficulty, kStartDifficultyStock, sizeof(kStartDifficultyStock));
     if (g_seedPatched) Poke(kStartSeed, kStartSeedStock, sizeof(kStartSeedStock));
     if (g_startGamePatched) Poke(kStartGameCall, g_startGameCallStock, sizeof(g_startGameCallStock));
+    if (g_endPatched) Poke(kEndCall, g_endCallStock, sizeof(g_endCallStock));
     for (size_t i = 0; i < sizeof(kSaveExts) / sizeof(kSaveExts[0]); ++i) {
         if (g_saveExtPatched[i]) Poke(kSaveExts[i], kSaveExtStock[i], 3);
     }

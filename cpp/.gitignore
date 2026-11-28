@@ -1,0 +1,5 @@
+# The build's own output, and the harness runs' raw telemetry
+build/
+test/runs/
+test/runs-*
+__pycache__/

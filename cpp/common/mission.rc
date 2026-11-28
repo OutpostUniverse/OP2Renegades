@@ -1,0 +1,54 @@
+// mission.rc - the version resource of each C++ Renegades mission DLL (q01Cpp.dll-q04Cpp.dll).
+//
+// build.py compiles it once per mission with REN_MISSION_NUM set (1-4) and links it in, so the DLL's Properties
+// (and any tool reading its version) show the release from Version.h and which mission it is. The version itself is
+// only in Version.h.
+
+#include <winver.h>
+#include "Version.h"
+
+#define REN_STR2(x) #x
+#define REN_STR(x)  REN_STR2(x)
+
+#if   REN_MISSION_NUM == 1
+#  define REN_MISSION_TITLE "Outpost : Renegades - Relocation (C++ Remake)"
+#elif REN_MISSION_NUM == 2
+#  define REN_MISSION_TITLE "Outpost : Renegades - Onslaught (C++ Remake)"
+#elif REN_MISSION_NUM == 3
+#  define REN_MISSION_TITLE "Outpost : Renegades - Consequences (C++ Remake)"
+#elif REN_MISSION_NUM == 4
+#  define REN_MISSION_TITLE "Outpost : Renegades - Raid (C++ Remake)"
+#else
+#  error "REN_MISSION_NUM must be 1-4"
+#endif
+
+#define REN_DLL_NAME "q0" REN_STR(REN_MISSION_NUM) "Cpp.dll"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    REN_VERSION_MAJOR, REN_VERSION_MINOR, REN_VERSION_PATCH, 0
+ PRODUCTVERSION REN_VERSION_MAJOR, REN_VERSION_MINOR, REN_VERSION_PATCH, 0
+ FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+ FILEFLAGS      0
+ FILEOS         VOS_NT_WINDOWS32
+ FILETYPE       VFT_DLL
+ FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "Outpost Universe"
+      VALUE "FileDescription",  REN_MISSION_TITLE
+      VALUE "FileVersion",      REN_VERSION
+      VALUE "InternalName",     REN_DLL_NAME
+      VALUE "OriginalFilename", REN_DLL_NAME
+      VALUE "ProductName",      "Outpost 2: Renegades"
+      VALUE "ProductVersion",   REN_VERSION
+      VALUE "Comments",         "Original missions by Eddy-B (2004-2006); C++ remake on TethysAPI"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

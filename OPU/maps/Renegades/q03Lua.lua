@@ -1,4 +1,4 @@
--- q03Lua.lua  -  Outpost : Renegades - Consequences (Lua)
+-- q03Lua.lua  -  Outpost : Renegades - Consequences (Lua Remake)
 -- Converted from q03.dll. With q03Lua.placement.lua (what every difficulty makes alike),
 -- this makes the colony's start: what changes with the difficulty, and the beacons the setup rolls.
 -- The objectives, the computer players' AI and the mission's events (below the converted part) are written by hand.
@@ -42,7 +42,7 @@ local DIFFICULTIES = {
   Easy = {
     players = {
       [1] = {
-        workers = 40, scientists = 15, kids = 0, food = 3800, ore = 0,
+        workers = 40, scientists = 15, kids = 0, food = 2100, ore = 0,
         research = { 2106, 3607 },
         tech_level = 2,
         view = { 125, 125 },
@@ -87,7 +87,7 @@ local DIFFICULTIES = {
   Normal = {
     players = {
       [1] = {
-        workers = 35, scientists = 12, kids = 0, food = 2500, ore = 0,
+        workers = 35, scientists = 12, kids = 0, food = 1600, ore = 0,
         research = { 2106, 3607 },
         tech_level = 2,
         view = { 125, 125 },
@@ -124,7 +124,7 @@ local DIFFICULTIES = {
   Hard = {
     players = {
       [1] = {
-        workers = 30, scientists = 10, kids = 0, food = 2000, ore = 0,
+        workers = 30, scientists = 10, kids = 0, food = 1300, ore = 0,
         research = { 2106, 3607 },
         tech_level = 2,
         view = { 125, 125 },
@@ -599,6 +599,27 @@ end
 -- ---------------------------------------------------------------------------------------------------------------
 
 local function P(x, y) return { x - 31, y + 1 } end
+-- Whether the running OP2LuaCore is version a.b.c or later (game.version, "0.8.18").
+local function core_at_least(a, b, c)
+  local x, y, z = tostring(game.version and game.version() or ""):match("^(%d+)%.(%d+)%.(%d+)")
+  x, y, z = tonumber(x) or 0, tonumber(y) or 0, tonumber(z) or 0
+  if x ~= a then return x > a end
+  if y ~= b then return y > b end
+  return z >= c
+end
+-- IUnit::Build (Renegades' OP2EXTRA.DLL, 0x1000112F), as q03.dll orders a unit to build at (x, y) with it: a Build
+-- order with the waypoint at the middle of the tile's top edge (x * 32 + 16, y * 32) and the site (x - 1 - w, y - 1 -
+-- h)-(x, y), the game's own tiles. For a ConVec, (x, y) is first moved by ((w + 1) / 2, (h + 1) / 2) of its kit's
+-- size w x h; for a Robo-Miner w = h = 0. The site's terrain counts in the build time: unit:deploy's site for the
+-- Robo-Miner, (x - 1, y)-(x, y), built q03's mine in 800 ticks where the DLL's took 667. Sent with OP2Lua 0.8.18's
+-- unit:build_raw; an older core gets `fallback` (deploy or build).
+local function iunit_build(u, x, y, w, h, fallback)
+  if core_at_least(0, 8, 18) then
+    u:build_raw{ waypoint = { x * 32 + 16, y * 32 }, rect = { x - 1 - w, y - 1 - h, x, y } }
+  else
+    fallback()
+  end
+end
 -- A rectangle's west edge at internal x 0x1F (one column off the map) is taken as the map's first column: the game
 -- would wrap a status-bar x of 0 to the east edge.
 local function RECT(x1, y1, x2, y2) return { math.max(x1 - 31, 1), y1 + 1, x2 - 31, y2 + 1 } end
@@ -638,9 +659,9 @@ local state = {
   d = 0,                       -- 0x1101C004: 0 Easy, 1 Normal, 2 Hard
   arrivals = 0,                -- 0x110200F4: Plymouth's arrivals so far
   waves = 0,                   -- 0x110200F8
-  wave_size = 0,               -- 0x110200FC
+  wave_size = 5,               -- 0x110200FC: 5 from the DLL's static initializer (0x11001EFB), not 0
   raids = 0,                   -- 0x11020170
-  attacks_on = true,           -- 0x1101C0EA: Eden's attack manager runs
+  attacks_on = true,           -- 0x1101C0EA: Eden's attack manager runs (set by the static initializer, 0x11001F11)
   escorting = false,           -- 0x1101C0E8: the transfer check runs
   engaged = false,             -- 0x1101C0EB: the escort has seen player 1's Lynx
   defected = false,            -- 0x1101C0EC
@@ -712,6 +733,8 @@ end
 -- campaign store as q0N.carry beside this DLL. Status-bar tiles, Lua's 1-based players, the API's names:
 -- - cells: { x, y, cell type, tile }, for each cell whose type is above 0xF (the tile for dozed and rubble only);
 -- - colony: the human player's difficulty (0-2), food, kids, ore, rare ore, scientists and workers (no RLV count);
+-- - morale: the human player's whole morale record (player:morale_state(), the block the game itself carries
+--   between campaign missions), and techs: the topics the human player has (player:techs());
 -- - units: every player's, the highest first, structures then vehicles: type, player, x, y, a ConVec's kit and its
 --   weapon (a Guard Post kit's turret), a truck's cargo and amount, any other unit's weapon, and a Structure
 --   Factory's or Spaceport's six bays ({ kit, weapon or cargo }).
@@ -783,7 +806,8 @@ local function carry_over(mission_name, difficulty)
     for _, u in ipairs(players[id]:units()) do if u.is_building then add(id, u) end end
     for _, u in ipairs(players[id]:units()) do if u.is_vehicle then add(id, u) end end
   end
-  return { mission = mission_name, tick = game.tick(), colony = colony, cells = cells, units = units }
+  return { mission = mission_name, tick = game.tick(), colony = colony, morale = p:morale_state(),
+           techs = p:techs(), cells = cells, units = units }
 end
 
 local function save_carry_over(mission_name, difficulty, why)
@@ -811,7 +835,8 @@ local function alive(u, type) return u ~= nil and u.alive and (type == nil or u.
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The DLL's events (mission-framework.md), worked as its runner works them: every game cycle, from the newest event
--- to the oldest. An event made during a pass waits for the next one; a one-shot event goes once it fires; an
+-- to the oldest. A pass clears the "new" mark only on the events it visits, so an event made during a pass is first
+-- run two passes later (one made in the setup, on the second pass); a one-shot event goes once it fires; an
 -- inactive one waits until it's switched on.
 -- ---------------------------------------------------------------------------------------------------------------
 
@@ -832,10 +857,10 @@ local function run_events()
   for i = #events, 1, -1 do
     local e = events[i]
     if e.active and not e.skip and not e.dead then e:run() end
+    e.skip = false   -- cleared only on the events this pass visits (0x11004960)
   end
   local kept = {}
   for _, e in ipairs(events) do
-    e.skip = false
     if not e.dead then kept[#kept + 1] = e end
   end
   events = kept
@@ -940,9 +965,19 @@ local function empty_area_event(one_shot, player, r, fn)
 end
 
 -- The player's unit on a tile (0x11008000).
+-- The DLL's check (0x11007F10): the first of the player's units the game's LocationEnumerator gives on the tile, which
+-- finds a structure on any tile of its footprint, but not a structure in its first stage of being built: q03 fed on
+-- Easy, Eden's mine at (0x65, 6) went up from tick 19,103 and the DLL found it at 19,955 (game.units_at, OP2Lua
+-- 0.8.16). On an older core, a unit exactly on the tile, from the start.
 local function tile_event(one_shot, player, x, y, fn)
   local at = P(x, y)
   return condition_event(one_shot, function()
+    if game.units_at then
+      for _, v in ipairs(game.units_at(at)) do
+        if v.owner == player - 1 then return v end
+      end
+      return nil
+    end
     for _, v in ipairs(game.units_in_rect({ at[1], at[2], at[1], at[2] })) do
       if v.owner == player - 1 and v.x == at[1] and v.y == at[2] then return v end
     end
@@ -964,10 +999,18 @@ local function fight(player, rect)
 end
 
 -- The game's ScGroup::TakeUnit doesn't take a unit out of the group it was in: it then sits in two groups' lists, and
--- removing it later from the older one corrupts the game's list (a crash in ScGroup::RemoveUnit, 0x0042BDCA; the
--- DLL's own takes, e.g. 0x110075D0, can leave it so too). So here a unit is taken out of the group that last took it
--- before another takes it, and is only removed from that group (findings/CRASH-LEADS.md 11).
+-- the older group still counts and orders it. q03.dll leaves it so: every take is a plain TakeUnit (0x110075D0 and
+-- the rest), its remove_from (0x11001F55) removes when the group's list has the unit, and its group mover
+-- (0x11007520) walks the source's list with GroupEnumerator, removing each unit inside catch(...) (a fault caught,
+-- 0x11007591) and then taking it. RemoveUnit unlinks through the unit's own node (MapObject +0x31), so on a group
+-- that lists a unit another group has taken since it can fault (0x0042BDCA, findings/CRASH-LEADS.md 11).
+-- With OP2Lua 0.8.19 (group:walk, group:remove_unit_guarded) the groups are worked as the DLL works them, and every
+-- removal is guarded. Fed on Normal, the South raiders take Laser Lynx out of the Attack group at 21,603; the Attack
+-- group's Lynx then chose targets with them still on its list, and taking them out first made Lynx 55 choose
+-- another at 22,012. On an older core a unit is taken out of the group that last took it before another takes it,
+-- as before.
 local holder = {}
+local dll_groups = core_at_least(0, 8, 19)
 
 local function is_member(group, u)
   for _, v in ipairs(group:units()) do
@@ -976,8 +1019,29 @@ local function is_member(group, u)
   return false
 end
 
+-- With OP2Lua 0.8.18, the game's own record decides: unit.group_id, the group the game has the unit in. RemoveUnit
+-- is safe only there, and the holder can be wrong: the game reuses a dead unit's id, and a unit the game puts in a
+-- group itself (a factory's reinforcement) gets no holder. q03 fed on Easy, Rail Gun Lynx 106 came to Staging under
+-- the id of a Laser Lynx the Outpost group had taken, and the tick-24,003 wave left it there, where the DLL's
+-- 0x11007520 moves every unit of Staging. On an older core, the holder decides, as before.
+local has_group_id = core_at_least(0, 8, 18)
+
 local function remove_from(group, u)
   if not (u and group and group.valid) then return end
+  if dll_groups then                                                           -- 0x11001F55
+    if is_member(group, u) then
+      group:remove_unit_guarded(u)
+      holder[u.id] = nil
+    end
+    return
+  end
+  if has_group_id then
+    if u.group_id == group.id and is_member(group, u) then
+      group:remove_unit(u)
+      holder[u.id] = nil
+    end
+    return
+  end
   local h = holder[u.id]
   if h and h ~= group then return end
   if is_member(group, u) then group:remove_unit(u) end
@@ -986,15 +1050,35 @@ end
 
 local function take(group, u)
   if not (u and group and group.valid) then return end
+  if dll_groups then
+    group:take_unit(u)
+    holder[u.id] = group
+    return
+  end
   local h = holder[u.id]
-  if h and h ~= group and h.valid and is_member(h, u) then h:remove_unit(u) end
+  if h and h ~= group and h.valid and (not has_group_id or u.group_id == h.id) and is_member(h, u) then
+    h:remove_unit(u)
+  end
   group:take_unit(u)
   holder[u.id] = group
 end
 
--- A group can list a unit twice (player 3's Structure Factory: 0x11003880 takes it again), and the game faults on
--- the second removal, so each unit moves once.
+-- 0x11007520. With 0.8.19, as the DLL: walked as GroupEnumerator walks (each step already at the next node), each
+-- unit removed (guarded) and then taken even when the removal faulted, a unit listed twice moved twice. On an older
+-- core each unit moves once: a group can list a unit twice (player 3's Structure Factory: 0x11003880 takes it
+-- again), and the game faults on the second unguarded removal.
 local function move_units(from, to, type)
+  if dll_groups then
+    if not (from and from.valid) then return end
+    for v in from:walk() do
+      if not type or v.type == type then
+        from:remove_unit_guarded(v)
+        if to and to.valid then to:take_unit(v) end
+        holder[v.id] = to
+      end
+    end
+    return
+  end
   local moved = {}
   for _, v in ipairs(from:units()) do
     if (not type or v.type == type) and not moved[v.id] then
@@ -1313,8 +1397,23 @@ local function ply_part_3()
   ev.part4 = working_event(PLY, "AdvancedLab", 0, 4, ply_part_4)
 end
 
-local function to_exit(u)
-  if alive(u) then
+-- kept_live(key): the game's Unit::IsLive on keep[key], as the DLL calls it on its slots. The game's Unit::IsLive (0x475DD0) sets the Unit it's called on to id 0 when the unit is dead
+-- (0x475E0D), so each kept unit the DLL checks with IsLive clears itself the first time it's checked after it
+-- dies, and the DLL's later `id > 0` tests and the game's reuse of the id see that.
+-- Salvage: with the truck dead the DLL's tick clears it (0x1100402D), and its next salvage call picks a new truck
+-- (0x1100412D tests only the id); a slot kept with the dead unit never got one.
+local function kept_live(key)
+  local u = keep[key]
+  if u and u.alive then return true end
+  keep[key] = nil
+  return false
+end
+
+-- to_exit(key): the kept ConVec, if live, leaves Ply's Builders for the Exit group (0x11003A0B, 0x11003A58,
+-- 0x110035D1).
+local function to_exit(key)
+  if kept_live(key) then
+    local u = keep[key]
     remove_from(g.ply_builders, u)
     take(g.exit, u)
   end
@@ -1337,8 +1436,8 @@ local function ply_part_2()
                                                        RECT(0x20, 0x59, 0x27, 100) })
   guard(g.defence_b, RECT(0x2D, 0x44, 0x32, 0x48), { RECT(0x22, 0x46, 0x2F, 0x54) })
   guard(g.defence_c, RECT(0x20, 0x44, 0x23, 0x4A), { RECT(0x20, 0x44, 0x2E, 0x53) })
-  to_exit(keep.smelter_convec)
-  to_exit(keep.tokamak_convec)
+  to_exit("smelter_convec")
+  to_exit("tokamak_convec")
   local convec
   if game.tick() > 50000 and count(PLY, "ConVec") < 2 then
     convec = make("ConVec", PLY, P(0x20, 0x5E), 0)
@@ -1366,22 +1465,24 @@ ply_part_1 = function(value)
     return
   end
   local trucks = count(PLY, "CargoTruck")
+  -- Each kit ConVec is made with its kit, as the DLL makes it (CreateUnit's cargo: 0x2F, 0x3A, 0x36, 0x1C). An
+  -- empty ConVec given the kit afterwards (set_kit) holds another value in the kit's upper half (0x00FF, not
+  -- the game's 0x7FFF), and the building it puts up keeps part of it: Ply's base was made with 0 at +0x24
+  -- where the original's has 127, and Eden's Lynx then chose other targets (fed, Normal, tick 22,019).
   local tokamaks = 0
   for _, t in ipairs(players[PLY]:buildings("Tokamak")) do
     if t.max_hp - t.hp <= 800 then tokamaks = tokamaks + 1 end
   end
   if count(PLY, "StructureFactory") == 0 then
-    to_exit(keep.sf_convec)
-    keep.sf_convec = make("ConVec", PLY, P(0x20, 0x5F), 0)
-    keep.sf_convec:set_kit("StructureFactory")
+    to_exit("sf_convec")
+    keep.sf_convec = make("ConVec", PLY, P(0x20, 0x5F), 0, "StructureFactory")  -- 0x1101C03C, made with its kit
     g.ply_builders:record_building(P(0x29, 0x4C), "StructureFactory")
   end
-  if not alive(keep.sf_convec) then keep.sf_convec = make("ConVec", PLY, P(0x20, 0x5F), 0) end
+  if not kept_live("sf_convec") then keep.sf_convec = make("ConVec", PLY, P(0x20, 0x5F), 0) end   -- 0x1100365F
   take(g.ply_builders, keep.sf_convec)
   if tokamaks == 0 then
-    if alive(keep.tokamak_convec) then take(g.exit, keep.tokamak_convec) end
-    keep.tokamak_convec = make("ConVec", PLY, P(0x20, 0x60), 0)
-    keep.tokamak_convec:set_kit("Tokamak")
+    if kept_live("tokamak_convec") then take(g.exit, keep.tokamak_convec) end      -- 0x110036D2
+    keep.tokamak_convec = make("ConVec", PLY, P(0x20, 0x60), 0, "Tokamak")      -- 0x1101C040, made with its kit
     g.ply_builders:record_building(P(0x24, 0x5F), "Tokamak")
     local at = P(0x24, 0x5F)
     local there
@@ -1389,7 +1490,9 @@ ply_part_1 = function(value)
       if v.x == at[1] and v.y == at[2] then there = v break end
     end
     if not there then
-      keep.tokamak_convec:build(at)
+      -- IUnit::Build(0x24, 0x5F) with a Tokamak kit (2 x 2): the corner (0x25, 0x60).
+      local c = keep.tokamak_convec
+      iunit_build(c, 0x24 + 1, 0x5F + 1, 2, 2, function() c:build(P(0x24 + 1, 0x5F + 1)) end)
       take(g.ply_builders, keep.tokamak_convec)
     else
       keep.tokamak_convec:dismantle(there)
@@ -1409,25 +1512,53 @@ ply_part_1 = function(value)
   working_event(PLY, "StructureFactory", 0, 4, ply_part_2)
 end
 
--- Mining 3 at the new mine (0x11002B0D): the first units on (0x65, 6) and (0x37, 0xA).
-local function mining_3()
-  local function on(x, y)
-    local at = P(x, y)
-    for _, v in ipairs(game.units_in_rect({ at[1], at[2], at[1], at[2] })) do
-      if v.x == at[1] and v.y == at[2] then return v end
+-- first_at(key, x, y): the DLL's LocationEnumerator::GetNext into a kept Unit: keep[key] becomes the first unit of
+-- any player the enumerator gives on the tile, which finds a structure on any tile of its footprint and a vehicle on
+-- its own tile (game.units_at, OP2Lua 0.8.16; an older core has only a unit exactly on the tile). With nothing there
+-- it keeps what it held, as GetNext leaves the Unit as it was.
+local function first_at(key, x, y)
+  local at = P(x, y)
+  if game.units_at then
+    local v = game.units_at(at)[1]
+    if v then keep[key] = v end
+    return
+  end
+  for _, v in ipairs(game.units_in_rect({ at[1], at[2], at[1], at[2] })) do
+    if v.x == at[1] and v.y == at[2] then
+      keep[key] = v
+      return
     end
   end
-  local mine, smelter = on(0x65, 6), on(0x37, 0xA)
+end
+
+-- The game's ScGroup::UnitCount for Cargo Trucks (0x4799F0), as the DLL counts a group's trucks: the trucks on the
+-- group's list (group:walk, OP2Lua 0.8.19; an older core counts every unit).
+local function truck_count(group)
+  if not dll_groups then return group:unit_count() end
+  local n = 0
+  for u in group:walk() do
+    if u.type == "CargoTruck" then n = n + 1 end
+  end
+  return n
+end
+
+-- Mining 3 at the new mine (0x11002B0D) and smelter (0x37, 0xA), each time the repeating tile event fires. As the
+-- DLL's: the first unit on each tile, whatever it is (q03 fed, Hard, tick 46,711: a Cargo Truck on the mine's tile,
+-- so the group is set up with the truck as its mine and its loaded trucks dump their ore), kept from the last call
+-- when the tile is empty, and tested as set alone. Not as the DLL's: it isn't set up with anything but a smelter as
+-- the smelter, as with a vehicle there (the smelter gone, an Eden Lynx on its tile) the game's MiningGroup faults once
+-- a truck brings ore (FindAssociatedSmelter, 0x429F40, calls a structure check on the vehicle).
+local function mining_3()
+  first_at("mine3", 0x65, 6)                                                    -- 0x11002B35
+  first_at("smelter3", 0x37, 0xA)                                               -- 0x11002B5B
+  local mine, smelter = keep.mine3, keep.smelter3
   if mine and smelter then
-    -- The original takes whatever stands there. With a vehicle as the smelter (the smelter gone, an Eden Lynx on its
-    -- tile), the game's MiningGroup faults once a truck brings ore (FindAssociatedSmelter, 0x429F40, calls a structure
-    -- check on the vehicle). Set up only with a real mine and smelter; the rest goes on as the original's.
-    if mine.type == "CommonOreMine" and smelter.type == "CommonOreSmelter" then
-      g.mining3:setup(mine, smelter, RECT(0x37, 8, 0x3B, 0xC))
+    if smelter.type == "CommonOreSmelter" then
+      g.mining3:setup(mine, smelter, RECT(0x37, 8, 0x3B, 0xC))                  -- 0x11002B93
     end
     g.mining3:set_targ_count("CargoTruck", nil, 4)
     g.factory:record_veh_reinforce_group(g.mining3, 1200)
-    if g.mining3:unit_count() < 3 then move_units(g.truck_park, g.mining3) end
+    if truck_count(g.mining3) < 3 then move_units(g.truck_park, g.mining3) end  -- 0x11002BC1
   end
 end
 
@@ -1465,25 +1596,23 @@ ply_settles = function()
   if miners == 0 and not mine then
     local m = make("RoboMiner", PLY, P(0x1F, 0x5E), 0)
     m:set_lights(true)
-    m:deploy(P(0x27, 0x57))
+    iunit_build(m, 0x27, 0x57, 0, 0, function() m:deploy(P(0x27, 0x57)) end)        -- IUnit::Build(0x27, 0x57)
   end
   if not has_smelter then
-    if alive(keep.smelter_convec) then take(g.exit, keep.smelter_convec) end
-    keep.smelter_convec = make("ConVec", PLY, P(0x20, 0x5C), 0)                -- 0x1101C038
-    keep.smelter_convec:set_kit("CommonOreSmelter")
+    if kept_live("smelter_convec") then take(g.exit, keep.smelter_convec) end      -- 0x110032AA
+    keep.smelter_convec = make("ConVec", PLY, P(0x20, 0x5C), 0, "CommonOreSmelter") -- 0x1101C038, with its kit
     g.ply_builders:record_building(P(0x24, 0x50), "CommonOreSmelter")
     take(g.ply_builders, keep.smelter_convec)
   end
   if not has_cc then
-    if alive(keep.cc_convec) then
+    if kept_live("cc_convec") then                                              -- 0x11003327
       remove_from(g.ply_builders, keep.cc_convec)
       take(g.exit, keep.cc_convec)
     end
-    keep.cc_convec = make("ConVec", PLY, P(0x20, 0x60), 0)                     -- 0x1101C034
-    keep.cc_convec:set_kit("CommandCenter")
+    keep.cc_convec = make("ConVec", PLY, P(0x20, 0x60), 0, "CommandCenter")    -- 0x1101C034, made with its kit
     g.ply_builders:record_building(P(0x24, 0x4D), "CommandCenter")
   end
-  if not alive(keep.cc_convec) then keep.cc_convec = make("ConVec", PLY, P(0x20, 0x60), 0) end
+  if not kept_live("cc_convec") then keep.cc_convec = make("ConVec", PLY, P(0x20, 0x60), 0) end   -- 0x110033AD
   take(g.ply_builders, keep.cc_convec)
   count_event(PLY, "CommonOreSmelter", 0, 4, ply_part_1)
   g.miner_builder:set_targ_count("RoboMiner", nil, 1)
@@ -1556,7 +1685,8 @@ end
 
 -- Eden's salvage (0x110040E2, 0x11003FE2): a truck from Mining 1 clears the rubble south of its base for its GORF.
 local function salvage_tick()
-  if not (alive(keep.salvage_truck, "CargoTruck") and alive(keep.gorf, "GORF")) then return end
+  -- The DLL's truck > 0 and IsLive(truck) and GORF > 0 and IsLive(GORF), each IsLive clearing its slot.
+  if not (kept_live("salvage_truck") and kept_live("gorf")) then return end          -- 0x1100402D, 0x11004048
   local t = keep.salvage_truck
   if state.salvage_at[1] == IX(t) and state.salvage_at[2] == IY(t) and t.cargo ~= "CommonRubble" then
     t:salvage(RECT(0x20, 0x40, 0x36, 0x60), keep.gorf)
@@ -1566,7 +1696,7 @@ end
 
 local function salvage()
   keep.gorf = players[EDEN]:buildings("GORF")[1]
-  if alive(keep.gorf) then
+  if kept_live("gorf") then                                                     -- 0x1100411F
     if not keep.salvage_truck then
       for _, v in ipairs(g.mining1:units()) do
         if v.type == "CargoTruck" and v.cargo == "Empty" and v.alive and not (IX(v) == 0x4F and IY(v) == 0x1A) then
@@ -1717,11 +1847,13 @@ end
 
 -- The transfer (0x11002867, every 100 from the dispatcher): next to a working Residence of player 1.
 local function transfer()
-  local evac = keep.evac
-  if not alive(evac, "EvacuationTransport") then
+  -- The DLL's IsLive on the Evac (0x1100287C) clears it when it's dead; the Evac without a factory then tests the
+  -- slot alone (0x11002444).
+  if not kept_live("evac") then
     vc.lost:enable()
     return
   end
+  local evac = keep.evac
   local x, y = IX(evac), IY(evac)
   for _, v in ipairs(game.units_in_rect(RECT(x - 1, y - 1, x + 2, y + 2))) do
     if v.type == "Residence" and v.owner == 0 then
@@ -1854,9 +1986,16 @@ local function record_lava()
 end
 
 -- The exit (0x11003DD5): the Exit group's units at the south-west corner vanish.
+-- The Exit (0x11003DD5): the group's units in DLL rows 100-102 vanish: op2extra's Poof, then the game's Unit::DoDeath
+-- (0x11003E22, 0x11003E2A). With the poof alone the unit's slot was freed a tick earlier than the DLL's (OP2Lua 0.8.19's
+-- unit:do_death; an older core poofs only).
+local has_do_death = core_at_least(0, 8, 19)
 local function exit_check()
   for _, v in ipairs(g.exit:units()) do
-    if IY(v) > 99 and IY(v) < 0x67 then v:remove() end
+    if IY(v) > 99 and IY(v) < 0x67 and v.alive then
+      v:remove()
+      if has_do_death then v:do_death() end
+    end
   end
 end
 
@@ -1867,23 +2006,54 @@ local function dispatcher()
 end
 
 -- The computer players' repairs (0x11006DEF, every 500), as q02's: the closest idle, empty ConVec not on a Structure
--- Factory's dock, or a Repair Vehicle, within 8 tiles (0x11006BBC: the search stops once the distance's high word
--- reaches 8; in the game a ConVec 50 tiles away isn't sent).
+-- Factory's dock, or a Repair Vehicle, within the game's ClosestEnumerator reach (0x11006BBC: the search stops once the
+-- distance's high word has a bit of 0xFFF8 set, about 22 tiles; in the game a ConVec 50 tiles away isn't sent).
+-- A ConVec on a Structure Factory's dock (0x11006D07 in q02.dll): the first unit the game's LocationEnumerator gives
+-- on the tile one up and 1 left (Eden) or 2 right (Plymouth) of the ConVec is a Structure Factory. The enumerator
+-- finds a structure on any tile of its footprint (game.units_at, OP2Lua 0.8.16): q02's south factory at (138,48)
+-- covers (139,48), so a ConVec at (140,49) is on its dock. An older core has only the unit's own tile to go by.
 local function on_factory_dock(v)
   local x = v.x + (players[v.owner + 1].is_eden and -1 or 2)
+  if game.units_at then
+    local first = game.units_at({ x, v.y - 1 })[1]
+    return first ~= nil and first.type == "StructureFactory"
+  end
   for _, s in ipairs(game.units_in_rect({ x, v.y - 1, x, v.y - 1 })) do
     if s.x == x and s.y == v.y - 1 then return s.type == "StructureFactory" end
   end
   return false
 end
 
+local function empty_convec(v)
+  return v.kit == "None" or v.kit == "" or v.kit == nil
+end
+
+-- The closest repairer for structure b (0x11006D88 in q02.dll): the game's ClosestEnumerator from b's tile, nearest
+-- first by its own measure, up to the first unit whose distance (about squared pixels) has a bit of 0xFFF80000 set,
+-- about 22 tiles. The first unit of player p, live and not busy, that is an empty ConVec not on a Structure Factory's
+-- dock, or a Repair Vehicle, is the one. game.units_closest gives the distances from OP2Lua 0.8.16; on an older core
+-- it is the nearest by squared tile distance under 64, as up to Renegades 1.2.21.
 local function closest_repairer(b, p)
+  local units, dists = game.units_closest({ b.x, b.y })
+  if dists then
+    for i, v in ipairs(units) do
+      if dists[i] >= 0x80000 then return nil end
+      if v.owner == p - 1 and v.alive and not v.busy then
+        if v.type == "ConVec" then
+          if not on_factory_dock(v) and empty_convec(v) then return v end
+        elseif v.type == "RepairVehicle" then
+          return v
+        end
+      end
+    end
+    return nil
+  end
   local best, best_d
   for _, v in ipairs(players[p]:units()) do
     if v.is_vehicle and v.alive and not v.busy then
       local ok
       if v.type == "ConVec" then
-        ok = not on_factory_dock(v) and (v.kit == "None" or v.kit == "" or v.kit == nil)
+        ok = not on_factory_dock(v) and empty_convec(v)
       else
         ok = v.type == "RepairVehicle"
       end
@@ -2004,6 +2174,49 @@ function on_load_save()
   game.message("GAME LOAD SUCCESSFUL", false)
 end
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- The carry-over's colony, morale and research, the same in q02-q04 (master copy: tools/carry/restore.lua; paste
+-- it in whole, OP2Lua has no require). A campaign mission gets these from the game itself before its setup runs
+-- (LoadCampaignState, 0x4899C0: the colony values, the whole morale record and the research); the remake gives
+-- them back from q0N.carry at the same point, before its own setup changes what the original's InitProc changes,
+-- so q0N.carry alone carries the campaign on. A topic this mission's tech tree hasn't is left out.
+-- ---------------------------------------------------------------------------------------------------------------
+
+local function restore_colony(carried)
+  if not carried then return end
+  local p = players[1]
+  local c = carried.colony or {}
+  for _, k in ipairs({ "food", "ore", "rare_ore", "workers", "scientists", "kids" }) do
+    if math.type(c[k]) == "integer" then p[k] = c[k] end
+  end
+  -- The morale record: each field the file names, the others keep their values. A field the record hasn't, or a
+  -- value that isn't a whole number, is logged and skipped (as in the C++ remakes): set_morale_state raises an error
+  -- on one, which would stop on_init here and leave the mission without its setup.
+  if type(carried.morale) == "table" then
+    local names, good = p:morale_state(), {}
+    for k, v in pairs(carried.morale) do
+      if type(k) ~= "string" or names[k] == nil then
+        print(("set_morale_state: no morale field '%s'"):format(tostring(k)))
+      elseif math.type(v) ~= "integer" then
+        print(("set_morale_state: '%s' isn't a whole number"):format(k))
+      else
+        good[k] = v
+      end
+    end
+    p:set_morale_state(good)
+  end
+  local given = 0
+  for _, id in ipairs(type(carried.techs) == "table" and carried.techs or {}) do
+    if game.tech(id) and not p:has_tech(id) then
+      p:mark_research(id)
+      given = given + 1
+    end
+  end
+  print(("Carry-over given back: food %s, workers %s, morale %s (level %s), %d of %d topics"):format(
+    tostring(c.food), tostring(c.workers), carried.morale and tostring(carried.morale.morale) or "not carried",
+    carried.morale and tostring(carried.morale.level) or "-", given, type(carried.techs) == "table" and #carried.techs or 0))
+end
+
 function on_init()
   local difficulty = DIFFICULTIES[players[1].difficulty] and players[1].difficulty or "Normal"
   local d = DIFFICULTIES[difficulty]
@@ -2021,6 +2234,7 @@ function on_init()
   -- InitMap (0x1100487D): the difficulty check, then player 1's vehicles from q02.carry in place of the stand-in's.
   -- The rest of the start (colonists, stores, Eden's Easy-only posts) follows the checked difficulty.
   local carried = load_carry_over("q02")
+  restore_colony(carried)
   if carried then
     local NAMES = { [0] = "Easy", "Normal", "Hard" }
     local cd = carried.colony and carried.colony.difficulty
@@ -2182,9 +2396,12 @@ end
 -- - Renegades' voice lines (its extra.vol's savnt228-234, sounds 178-184) play from ren228.wav-ren234.wav beside
 --   the mission through OP2Lua's game.play_wav, not through the game's sound table: OPU 1.4.1 can't load the
 --   mod's extra.vol. On a core without game.play_wav the stock sounds play.
--- - Measured against the DLL in the game (q03.md): unfed, every unit matches to the end and the mission is lost on
---   the same tick at every difficulty; fed for 90,000 ticks, it ends on the same tick too, and Eden's AI drifts
---   after Plymouth arrives (from tick 12,900 on Easy); why is open.
+-- - Measured against the DLL in the game (OPU 1.3.6, nobody playing, both as campaign mission 3 from the same q02
+--   carry-over, ../../findings/HARNESS-RUNS.md): unfed, the same game, every unit and player value identical every
+--   100 ticks, to the mission's end at every difficulty. Fed by script, it differs from tick 38,000 / 47,300 /
+--   46,800 (2026-11-27, on OP2Lua 0.8.19; was 12,900 / 14,400 / 14,500 before the wave size, the build orders, the
+--   tile check, the groups, the kit ConVecs and the exit were made the DLL's): a Vehicle Factory's Produce, a
+--   Cargo Truck a tile off, a Truck's DumpCargo; not traced yet.
 -- - A unit is taken out of the group that last took it before another takes it, and only removed from that group:
 --   the game's TakeUnit leaves it in the old group's list too, and removing it from that list later crashes the game
 --   (findings/CRASH-LEADS.md 11). The DLL's own takes can leave a unit in two lists.
@@ -2210,7 +2427,4 @@ end
 --   DLL takes the first unit of any kind there. Once Eden's smelter is gone, an Eden vehicle on its tile became the
 --   group's smelter and the game crashed when a truck brought ore (findings/CRASH-LEADS.md 14). The records and the
 --   truck moves still run every time, as the DLL's.
--- - The colony starts with more food: 3800, 2500 and 2000 (Easy, Normal, Hard) where the DLL gives 2100, 1600 and
---   1300 (q03.md, "The difficulty"). With the DLL's amounts a player starved before the first Agridome could feed the
---   colony (play test, 1.2.16).
 -- - Kept as in the DLL though probably a slip: Eden's waves add their one-shot events again on every wave.

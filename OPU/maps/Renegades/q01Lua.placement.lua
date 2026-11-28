@@ -1,9 +1,11 @@
--- q01Lua.placement.lua  -  Outpost : Renegades - Relocation (Lua)
+-- q01Lua.placement.lua  -  Outpost : Renegades - Relocation (Lua Remake)
 -- Converted from q01.dll: what its setup makes at every difficulty. What changes with the
 -- difficulty (more units on Easy, colonists, stores, research) and the beacons it rolls are in q01Lua.lua.
 -- Coordinates are the in-game status-bar ones (map file tile + 1).
+-- The beacons come after the first 20 units (after = 20), before Eden's mine on one of them, as in q01.dll's setup:
+-- made first, they would take unit ids 1-7 and every unit's id would differ from the original's.
 return {
-  name = "Outpost : Renegades - Relocation (Lua)", map = "Q01.MAP", tech = "Q01.tek",
+  name = "Outpost : Renegades - Relocation (Lua Remake)", map = "Q01.MAP", tech = "Q01.tek",
   type = "1", max_tech = 3, players_count = 2,
 
   players = {
@@ -41,12 +43,12 @@ return {
   },
 
   beacons = {
-    { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Mid", at = { 56, 23 } },
-    { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Random", at = { 114, 30 } },
-    { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Mid", at = { 109, 43 } },
-    { type = "MiningBeacon", ore = "Common", yield = "Bar2", variant = "Mid", at = { 103, 57 } },
-    { type = "MiningBeacon", ore = "Common", yield = "Bar3", variant = "Random", at = { 121, 38 } },
-    { type = "MiningBeacon", ore = "Common", yield = "Bar1", variant = "Mid", at = { 17, 10 } },
-    { type = "Fumarole", ore = "Random", yield = "Random", variant = "Random", at = { 66, 5 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar2", variant = "Mid", at = { 56, 23 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar2", variant = "Random", at = { 114, 30 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar3", variant = "Mid", at = { 109, 43 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar2", variant = "Mid", at = { 103, 57 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar3", variant = "Random", at = { 121, 38 } },
+    { type = "MiningBeacon", after = 20, ore = "Common", yield = "Bar1", variant = "Mid", at = { 17, 10 } },
+    { type = "Fumarole", after = 20, ore = "Random", yield = "Random", variant = "Random", at = { 66, 5 } },
   },
 }
