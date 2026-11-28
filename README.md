@@ -87,7 +87,8 @@ Outpost 2: Renegades was made by **Eddy-B** (copyright 2004-2006), with, from it
 - novella: Gwyned;
 - beta-testing: Mez, Leviathan, TH300, Baikon, PlayingOP, Invictus, op2Hacker, ZigZagJoe, Gwyned and wizisi.
 
-The C++ and Lua remakes are by Leviathan. Outpost 2: Divided Destiny is by Dynamix and Sierra; the Outpost Universe update (OPU) is by the
+The C++ and Lua remakes are by Leviathan, written with AI assistance under Leviathan's direction; so are the loader,
+the module, the tools and these docs. Outpost 2: Divided Destiny is by Dynamix and Sierra; the Outpost Universe update (OPU) is by the
 Outpost Universe community.
 
 Questions, bug reports and play-test notes are welcome on the
