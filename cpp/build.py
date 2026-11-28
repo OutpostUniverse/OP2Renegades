@@ -65,6 +65,19 @@ def export_tethys(src: Path, rev: str, dest: Path) -> str:
     return commit
 
 
+def vswhere_vcvars():
+    """vcvars32.bat of the newest Visual Studio with the C++ x86 tools, as vswhere finds it (any edition, e.g. a CI
+    runner's Enterprise), or None."""
+    vswhere = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
+    if not vswhere.exists():
+        return None
+    r = subprocess.run([str(vswhere), "-latest", "-products", "*", "-requires",
+                        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                       capture_output=True, text=True)
+    bat = Path(r.stdout.strip() or ".") / "VC" / "Auxiliary" / "Build" / "vcvars32.bat"
+    return str(bat) if r.stdout.strip() and bat.exists() else None
+
+
 def main() -> int:
     """Builds each mission named (all four by default); returns 1 when any failed, else 0."""
     ap =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -76,7 +89,7 @@ def main() -> int:
     a = ap.parse_args()
 
     # cl and link need the vcvars environment, so each build runs in a cmd that calls vcvars32.bat first.
-    vcvars = next((v for v in VCVARS if Path(v).exists()), None)
+    vcvars = next((v for v in VCVARS if Path(v).exists()), None) or vswhere_vcvars()
     if vcvars is None:
         print("No MSVC vcvars32.bat found", file=sys.stderr)
         return 1

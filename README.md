@@ -1,5 +1,7 @@
 # Outpost 2: Renegades
 
+[![Build](https://github.com/OutpostUniverse/OP2Renegades/actions/workflows/build.yml/badge.svg)](https://github.com/OutpostUniverse/OP2Renegades/actions/workflows/build.yml)
+
 ![Renegades](https://renegades.outpostuniverse.org/img/logo.png)
 
 **Outpost 2: Renegades** is a four-mission Plymouth campaign for Outpost 2, made by Eddy-B and the Renegades team in

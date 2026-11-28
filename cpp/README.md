@@ -49,6 +49,8 @@ python -I build.py
   each mission's log starts `q01 (C++ Remake) v1.2.25: ...`, and each DLL's version resource (`common/mission.rc`,
   compiled per mission) shows it in the file's Properties. The in-game names have no version, and a mission's saved
   games don't depend on it.
+- **CI.** GitHub Actions builds all four on every push that changes `cpp/` (`.github/workflows/build.yml`: Windows,
+  MSVC through `vswhere`, TethysAPI at `f6691d7`) and keeps the DLLs as the run's artifact.
 - `build/` is the build's own (svn:ignore'd).
 
 ## Installing and playing

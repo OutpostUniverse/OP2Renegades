@@ -1,0 +1,37 @@
+name: Build
+
+# Builds the C++ missions (cpp/) on Windows with MSVC, x86, against TethysAPI at the commit they're written for.
+on:
+  push:
+    branches: [main]
+    paths: ["cpp/**", ".github/workflows/build.yml"]
+  pull_request:
+    paths: ["cpp/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+jobs:
+  cpp:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: TethysAPI
+        uses: actions/checkout@v4
+        with:
+          repository: OutpostUniverse/TethysAPI
+          ref: f6691d790c40578c9b5cf146fb14d9b58bda39c1
+          path: TethysAPI
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build q01Cpp.dll-q04Cpp.dll
+        run: python -I cpp/build.py --tethys TethysAPI
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renegades-cpp-missions
+          path: |
+            cpp/build/q0*Cpp.dll
+            cpp/build/q0*Cpp.pdb
